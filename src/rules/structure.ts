@@ -1,8 +1,6 @@
-import { indexAt, mergeSpans, overlapsAny, overlapsProtected } from "../core/text-model.ts";
+import { indexAt, overlapsAny, overlapsProtected } from "../core/text-model.ts";
 import type { Draft, Rule, Span, TextModel } from "../core/types.ts";
-import { additionallyOpener } from "./filler.ts";
-import { inflatedSignificance, superficialIng } from "./significance.ts";
-import { aiVocabulary, aiVocabularyWord, copulaAvoidance } from "./vocabulary.ts";
+import { aiVocabulary, aiVocabularyWord } from "./vocabulary.ts";
 
 /** Quotes each word and joins them as "a", "b" and "c". */
 function listWords(words: readonly string[]): string {
@@ -21,6 +19,12 @@ const ALNUM = /[\p{L}\p{N}]/u;
 const ARTICLE = /^(?:a|an|the)$/i;
 const CONJUNCTION = /^(?:and|or)$/i;
 const MAX_ITEM_WORDS = 4;
+/** An opening word or clause start, which makes the "first item" an introduction instead. */
+const INTRODUCTORY =
+  /^(?:if|when|after|although|since|while|on|for|by|in|last|however|thanks|yes|no|also|then|so|but|still|instead|meanwhile|moreover|furthermore|therefore|thus|hence)$/i;
+const SUBJECT_PRONOUN = /^(?:i|we|it|they|he|she|you)$/i;
+/** What may follow the last item: closing punctuation, or the end of the sentence. */
+const AFTER_LAST = /^\s*(?:[.,;:!?)\]"'”’]|$)/;
 /** Set phrases that happen to be lists of three. */
 const IDIOMS =
   /\b(?:red, white,? and blue|the good, the bad,? and the ugly|lock, stock,? and barrel|hook, line,? and sinker|signed, sealed,? and delivered|reduce, reuse,? and recycle|tall, dark,? and handsome|faith, hope,? and (?:love|charity)|men, women,? and children)\b/gi;
@@ -102,7 +106,11 @@ function triples(model: TextModel): Span[] {
       if (article && first.length < MAX_ITEM_WORDS && ARTICLE.test(article.text)) {
         first = before.slice(0, first.length + 1);
       }
-      const start = (first[first.length - 1] as Word).start;
+      const firstWord = first[first.length - 1] as Word;
+      const start = firstWord.start;
+      if (INTRODUCTORY.test(firstWord.text)) continue;
+      if (start === s.start && first.length === 1 && /^\p{L}+ly$/iu.test(firstWord.text)) continue;
+      if (SUBJECT_PRONOUN.test(middle[0] as string)) continue;
       // A comma before the first item means the list has more than three.
       if (first.length === before.length && commaBefore(text, s.start, start)) continue;
 
@@ -113,6 +121,8 @@ function triples(model: TextModel): Span[] {
       }
       const last = after[lastCount - 1];
       if (!last) continue;
+
+      if (!AFTER_LAST.test(text.slice(last.end, s.end))) continue;
 
       const span = { start, end: last.end };
       if (overlapsProtected(model, span) || overlapsAny(idioms, span)) continue;
@@ -175,7 +185,10 @@ const CLUSTER_WORDS: readonly { word: string; re: RegExp }[] = [
   { word: "landscape", re: /\blandscape\b/gi },
   { word: "robust", re: /\brobust\b/gi },
   { word: "testament", re: /\btestament\b/gi },
-  { word: "underscore", re: /\bunderscor(?:e|es|ed|ing)\b/gi },
+  {
+    word: "underscore",
+    re: /\bunderscor(?:ed|ing)\b|\bunderscores(?= (?:the|a|an|its|their|this|that|these|those|how|why)\b)/gi,
+  },
   { word: "valuable", re: /\bvaluable\b/gi },
   { word: "vibrant", re: /\bvibrant\b/gi },
 ];
@@ -184,21 +197,8 @@ const WINDOW = 3;
 
 interface Hit extends Span {
   word: string;
-  /** False for a word another rule already reports, which counts but gets no second finding. */
+  /** False for an ai-vocabulary word, which counts toward the cluster but is never reported here. */
   report: boolean;
-}
-
-/** Where other rules already report a listed word, so it is not reported twice. */
-function reportedElsewhere(model: TextModel): Span[] {
-  const spans = [additionallyOpener, copulaAvoidance, inflatedSignificance].flatMap((r) =>
-    r.detect(model).map((d) => d.span),
-  );
-  // superficial-ing reports a whole clause; only its opening word, after ", ", is a listed one.
-  for (const d of superficialIng.detect(model)) {
-    const opening = /^, \p{L}+/u.exec(model.text.slice(d.span.start, d.span.end));
-    if (opening) spans.push({ start: d.span.start + 2, end: d.span.start + opening[0].length });
-  }
-  return mergeSpans(spans);
 }
 
 function findHits(model: TextModel): Hit[] {
@@ -215,11 +215,7 @@ function findHits(model: TextModel): Hit[] {
     const word = aiVocabularyWord(excerpt) ?? excerpt.toLowerCase();
     hits.push({ ...d.span, word, report: false });
   }
-  const elsewhere = reportedElsewhere(model);
-  return hits
-    .filter((h) => !overlapsProtected(model, h))
-    .map((h) => (h.report && overlapsAny(elsewhere, h) ? { ...h, report: false } : h))
-    .sort((a, b) => a.start - b.start);
+  return hits.filter((h) => !overlapsProtected(model, h)).sort((a, b) => a.start - b.start);
 }
 
 export const vocabularyCluster: Rule = {
@@ -229,7 +225,7 @@ export const vocabularyCluster: Rule = {
   kind: "flag",
   signal: "strong",
   summary: "Several words that chatbots overuse appear close together here.",
-  why: 'Wikipedia\'s Signs of AI writing page keeps a list of words that chatbots use far more often than people do, such as "crucial", "robust", "vibrant", "intricate", "landscape" and "underscore". Most of them have ordinary literal meanings, and the page warns that one of them on its own means little. What stands out is several different ones close together. A word is pointed out when three or more different words from the list fall within three consecutive sentences. Words that another rule already points out, such as "delve" and "pivotal" from the AI vocabulary rule, count toward the three but are not reported again here. Replacing the words one for one rarely helps; rewriting the passage in plainer terms usually does.',
+  why: 'Wikipedia\'s Signs of AI writing page keeps a list of words that chatbots use far more often than people do, such as "crucial", "robust", "vibrant", "intricate", "landscape" and "underscore". Most of them have ordinary literal meanings, and the page warns that one of them on its own means little. What stands out is several different ones close together. A word is pointed out when three or more different words from the list fall within three consecutive sentences. Words from the AI vocabulary rule, such as "delve" and "pivotal", count toward the three but are not reported again here. Replacing the words one for one rarely helps; rewriting the passage in plainer terms usually does.',
   examples: [
     {
       input: "The city has a vibrant arts scene. Its robust economy is crucial to the region.",

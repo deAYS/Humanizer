@@ -71,6 +71,26 @@ describe("rule-of-three", () => {
   });
 });
 
+describe("rule-of-three false positives", () => {
+  it("ignores ordinary sentences without a list", () => {
+    const texts = [
+      "Last spring, my wife and I drove to Maine. On the way, the kids and the dog slept in the back. When we arrived, it was cold and wet.",
+      "Thanks, I got the files and the notes. For now, the budget and timeline look fine.",
+      "However, the team and the coach agreed. If it rains, we stay and read. Yes, I know and agree.",
+    ];
+    for (const text of texts) expect(excerpts("rule-of-three", text)).toEqual([]);
+  });
+
+  it("still flags real lists", () => {
+    expect(
+      excerpts(
+        "rule-of-three",
+        "We value speed, clarity, and trust. The plan is simple, fast and cheap.",
+      ),
+    ).toEqual(["speed, clarity, and trust", "simple, fast and cheap"]);
+  });
+});
+
 describe("vocabulary-cluster", () => {
   it("flags three distinct words within three consecutive sentences", () => {
     const text = "The plan is robust. It was a crucial step. The city is vibrant.";
@@ -123,11 +143,11 @@ describe("vocabulary-cluster", () => {
     expect(excerpts("vocabulary-cluster", text)).toEqual([]);
   });
 
-  it("does not report a word another rule already reports, but still counts it", () => {
-    const text = "The inn boasts a robust bar. Additionally, it is crucial.";
-    expect(excerpts("vocabulary-cluster", text)).toEqual(["robust", "crucial"]);
-    const clause = "The robust plan opened, highlighting a crucial need.";
-    expect(excerpts("vocabulary-cluster", clause)).toEqual(["robust", "crucial"]);
+  it("does not count the noun underscore", () => {
+    const text = "Use an underscore in names. The robust plan is crucial.";
+    expect(excerpts("vocabulary-cluster", text)).toEqual([]);
+    const verb = "It underscores the robust plan. That is crucial.";
+    expect(excerpts("vocabulary-cluster", verb)).toEqual(["underscores", "robust", "crucial"]);
   });
 
   it("matches the listed forms of highlight and underscore only", () => {
@@ -174,6 +194,14 @@ describe("bold-overuse", () => {
 
   it("keeps the italics of bold italic text", () => {
     expect(acceptingAll("bold-overuse", "It is ***very*** **old**.")).toBe("It is *very* old.");
+  });
+});
+
+describe("bold-overuse dunder identifiers", () => {
+  it("leaves dunder names alone", () => {
+    expect(excerpts("bold-overuse", "The __init__ method and the __repr__ method.")).toEqual([]);
+    expect(excerpts("bold-overuse", "Python's __init__.py and __main__.py files.")).toEqual([]);
+    expect(excerpts("bold-overuse", "- __init__: constructor")).toEqual([]);
   });
 });
 

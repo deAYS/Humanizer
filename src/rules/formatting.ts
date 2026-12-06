@@ -10,6 +10,12 @@ import type { Draft, Rule, TextModel } from "../core/types.ts";
 const BOLD =
   /\*\*(?=[^\s*])((?:(?!\*\*)[^\n])*?[^\s*])\*\*|(?<![\p{L}\p{N}_])__(?=[^\s_])((?:(?!__)[^\n])*?[^\s_])__(?![\p{L}\p{N}_])/gu;
 
+/** `__init__` and `__main__.py` are identifiers, not bold. */
+function isDunder(m: RegExpMatchArray, text: string, end: number): boolean {
+  if (m[2] === undefined) return false;
+  return /^[A-Za-z0-9_]+$/.test(m[2]) || /^[.(\p{L}\p{N}_]/u.test(text[end] ?? "");
+}
+
 export const boldOveruse: Rule = {
   id: "bold-overuse",
   name: "Heavy bold",
@@ -41,8 +47,9 @@ export const boldOveruse: Rule = {
       const bold = [...text.slice(p.contentStart, p.end).matchAll(BOLD)]
         .map((m) => {
           const start = p.contentStart + m.index;
-          return { span: { start, end: start + m[0].length }, inner: m[1] ?? m[2] ?? "" };
+          return { span: { start, end: start + m[0].length }, inner: m[1] ?? m[2] ?? "", m };
         })
+        .filter((b) => !isDunder(b.m, text, b.span.end))
         .filter((b) => !overlapsProtected(model, b.span));
       const first = bold[0];
       const label =
