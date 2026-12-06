@@ -55,13 +55,9 @@ With no file it reads standard input:
 cat draft.txt | humanizer --fix
 ```
 
-```powershell
-humanizer --fix draft.txt
-```
-
-In Windows PowerShell 5.1, pass the file name instead of piping, because piping drops characters such as em dashes.
-
 With `--fix`, the cleaned text goes to standard output and the report to standard error, so the output can be piped or redirected.
+
+In Windows PowerShell 5.1, pass the file name instead of piping, and use PowerShell 7 if you redirect the output: 5.1 drops characters such as em dashes on the way in and out.
 
 ## How it works
 

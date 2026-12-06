@@ -17,6 +17,7 @@ export default defineConfig({
   base: "/Humanizer/",
   // The theme script is its own entry: the rule pages scripts/build-pages.ts writes load only it.
   input: { index: "index.html", theme: "src/web/theme.ts" },
-  build: { manifest: true },
+  // No modulepreload polyfill: it fetches modules, which the pages' connect-src 'none' blocks.
+  build: { manifest: true, modulePreload: { polyfill: false } },
   plugins: [ruleSample()],
 });
