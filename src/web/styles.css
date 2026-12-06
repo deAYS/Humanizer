@@ -1,8 +1,8 @@
 /*
- * Humanizer, paper and ink in plain ASCII, laid out like a modern terminal UI: boxed panes with
- * the title in the top border, inverse-video highlights, one character grid.
- * Palette and type come from docs/design.md ("Visual direction"). Dials: ENERGY 2, RHYTHM 2,
- * MOTION 1 (hover and focus states only, nothing animates).
+ * Humanizer, paper and ink in plain ASCII: boxed panes with the title in the top border,
+ * inverse-video highlights, one character grid.
+ * Palette and type come from docs/design.md ("Visual direction").
+ * Motion: hover and focus states only. Nothing animates.
  */
 
 /* ---- Tokens ---------------------------------------------------------------------------- */
@@ -130,7 +130,7 @@ textarea {
   color: inherit;
 }
 
-/* Pointer cursor on every enabled control, set once (antislop R-39). */
+/* Pointer cursor on every enabled control. */
 a[href],
 button,
 summary,

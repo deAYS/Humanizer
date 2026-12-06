@@ -92,7 +92,7 @@ describe("analyze", () => {
     });
   });
 
-  it("discards a draft whose span crosses a protected span (Review Focus 5)", () => {
+  it("discards a draft whose span crosses a protected span", () => {
     const text = "It serves as `code` a guide.";
     const rule = regexRule("serves", "suggestion", /serves as `code` a/g, "is");
     expect(analyze(text, [rule]).findings).toEqual([]);
@@ -121,7 +121,7 @@ describe("analyze", () => {
     expect(findings.map((f) => f.ruleId)).toEqual(["before", "utm"]);
   });
 
-  it("keeps a fenced block byte for byte when a rule matches inside it (Review Focus 1)", () => {
+  it("keeps a fenced block byte for byte when a rule matches inside it", () => {
     const fence = "```\nCertainly! I hope this helps.\n```";
     const text = `Certainly! Here it is.\n\n${fence}\n`;
     const rule = regexRule("opener", "fix", /Certainly! /g, "");
@@ -197,7 +197,7 @@ describe("analyze", () => {
     }
   });
 
-  it("keeps \\r\\n line endings after apply (Review Focus 2)", () => {
+  it("keeps \\r\\n line endings after apply", () => {
     const text = "Certainly! Here it is. Done.\r\n\r\nI hope this helps.\r\n\r\nThe end.\r\n";
     const analysis = analyze(text, [sentenceRemover("Certainly", "I hope")]);
     const { text: out } = apply(analysis, defaultChoices(analysis));
@@ -228,7 +228,7 @@ describe("analyze", () => {
     ]);
   });
 
-  it("analyzes and applies 200 KB in under a second (Review Focus 3)", () => {
+  it("analyzes and applies 200 KB in under a second", () => {
     const chunk =
       "Certainly! Additionally, the `tool` serves as a guide, see https://a.b/c. " +
       "It works well.\n\nI hope this helps.\n\n";
