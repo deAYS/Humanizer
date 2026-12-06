@@ -145,7 +145,7 @@ humanizer --check=all notes.md       exit 1 on any finding
 
 With no file argument it reads standard input.
 
-Install: `npm install -g github:deAYS/Humanizer`. npm runs the `prepare` script, which compiles the CLI with `tsc` only (no Vite). Requires Node 22.18 or newer, enforced through `engines`. CI runs the tests on Node 22 and 24.
+Install: `npm install -g https://github.com/deAYS/Humanizer/releases/latest/download/humanizer.tgz`. Each `v*` tag runs `release.yml`, which tests, compiles the CLI with `tsc` and attaches the packed tarball to a GitHub release, so installing needs no build step. (Installing straight from the git repository is not offered: npm builds git dependencies in a nested install that breaks under `-g`.) Requires Node 22.18 or newer, enforced through `engines`. CI runs the tests on Node 22 and 24.
 
 ## Stack
 
