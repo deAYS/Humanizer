@@ -1,6 +1,4 @@
-#!/usr/bin/env node
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
 import { acceptAll, analyze, apply, defaultChoices } from "../core/index.ts";
 import { rules } from "../rules/index.ts";
 import { formatReport, sortFindings } from "./format.ts";
@@ -108,27 +106,4 @@ export async function run(argv: string[], io: IO): Promise<number> {
   if (check === "all" && remaining.length > 0) return 1;
   if (check === "strong" && remaining.some((f) => f.signal === "strong")) return 1;
   return 0;
-}
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const c of process.stdin) chunks.push(c as Buffer);
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run(process.argv.slice(2), {
-    stdin: readStdin,
-    readFile: (p) => readFile(p, "utf8"),
-    stdout: (s) => void process.stdout.write(s),
-    stderr: (s) => void process.stderr.write(s),
-  }).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (e) => {
-      process.stderr.write(`humanizer: ${e instanceof Error ? e.message : String(e)}\n`);
-      process.exitCode = 2;
-    },
-  );
 }

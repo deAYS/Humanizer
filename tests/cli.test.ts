@@ -87,11 +87,10 @@ describe("run", () => {
   });
 
   it("--check=all exits 1 on a weak-only finding but --check does not", async () => {
-    const text = "We should delve into it.";
+    const text = "## Early Life And Career\n\nHe was born in Ohio.\n";
     const analysis = analyze(text, rules);
-    const onlyWeak =
-      analysis.findings.length > 0 && analysis.findings.every((f) => f.signal === "weak");
-    if (!onlyWeak) return;
+    expect(analysis.findings.length).toBeGreaterThan(0);
+    expect(analysis.findings.every((f) => f.signal === "weak")).toBe(true);
     expect(await run(["--check", "a.md"], harness({ "a.md": text }).io)).toBe(0);
     expect(await run(["--check=all", "a.md"], harness({ "a.md": text }).io)).toBe(1);
   });
