@@ -49,7 +49,7 @@ export const sectionSummary = phraseRule(
     signal: "weak",
     summary:
       'Opening a paragraph with "In conclusion," or "Overall," announces a summary instead of giving one.',
-    why: 'Chatbots tend to close a piece with a paragraph that starts "In conclusion," or "Overall," and then repeats what was already said. People use these openers too, especially in school essays, so this is a weak sign on its own. Wikipedia\'s Signs of AI writing page lists them. Removing the opener is offered; whether the summary paragraph is needed at all is up to you.',
+    why: 'Chatbots tend to close a piece with a paragraph that starts "In conclusion," or "Overall," and then repeats what was already said. Many human writers use these openers too, especially in school essays, so it only counts when other patterns are present. Wikipedia\'s Signs of AI writing page lists them. Removing the opener is offered; whether the summary paragraph is needed at all is up to you.',
     examples: [
       {
         input: "The bridge is old.\n\nIn conclusion, the bridge needs repair.",
@@ -83,7 +83,7 @@ export const additionallyOpener = phraseRule(
     kind: "suggestion",
     signal: "weak",
     summary: 'Starting a sentence with "Additionally," is stiff where "Also," or nothing would do.',
-    why: 'Chatbots link sentences with formal transition words, and "Additionally," at the start of a sentence is one of the most common. It is not wrong, and many people use it, which is why this is only a weak sign. Wikipedia\'s Signs of AI writing page lists it among the overused words. You can drop it or swap in "Also,".',
+    why: 'Chatbots link sentences with formal transition words, and "Additionally," at the start of a sentence is one of the most common. It is not wrong, and many human writers use it, so it only counts when other patterns are present. Wikipedia\'s Signs of AI writing page lists it among the overused words. You can drop it or swap in "Also,".',
     examples: [
       {
         input: "The bridge is red. Additionally, it is long.",

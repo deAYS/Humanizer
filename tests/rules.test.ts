@@ -72,6 +72,19 @@ function acceptingAll(text: string, id: string): string {
 }
 
 describe("review probes", () => {
+  it("removes offers to rework the reply only at the end and only about the reply", () => {
+    for (const text of [
+      "I can do it. Would you like me to explain the rules to Sam?",
+      "Let me know if you'd like me to explain it to your mother.\n\nSee you Friday.",
+    ]) {
+      expect(byDefault(text), text).toBe(text);
+    }
+    expect(byDefault("Here is the summary.\n\nWould you like me to make it shorter?")).toBe(
+      "Here is the summary.",
+    );
+    expect(byDefault("Done.\n\nLet me know if you'd like me to expand this.")).toBe("Done.");
+  });
+
   it("keeps answers, questions and offers in human dialogue", () => {
     const chat = [byId("chat-opener"), byId("chat-preamble"), byId("chat-closer")];
     for (const text of [
@@ -159,17 +172,23 @@ describe("review probes", () => {
     );
   });
 
-  it("does not offer are after a modal, let, help, make or a singular subject", () => {
+  it("never offers are for the plural serve as", () => {
     for (const text of [
       "Let it serve as a lesson.",
       "It would also serve as a guide.",
       "I ask that he serve as the chair.",
       "These rules can serve as a guide.",
+      "They'll serve as a guide.",
+      "Let these old notes serve as a guide.",
+      "Did they ever serve as a guide?",
+      "We had them serve as the jury.",
+      "We ask that they serve as the chair.",
+      "The parks serve as a buffer.",
     ]) {
       expect(analyze(text, [byId("copula-avoidance")]).findings, text).toEqual([]);
     }
-    expect(acceptingAll("The parks serve as a buffer.", "copula-avoidance")).toBe(
-      "The parks are a buffer.",
+    expect(acceptingAll("The museum serves as a guide.", "copula-avoidance")).toBe(
+      "The museum is a guide.",
     );
   });
 

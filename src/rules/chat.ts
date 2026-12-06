@@ -79,25 +79,33 @@ function leadingLines(model: TextModel): Leading {
   return found;
 }
 
-/** Things a chatbot offers to do to its own answer; plain requests such as "pick you up" or "draft the invite" are left out. */
-const OFFERS =
-  "(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|(?:re)?format|clarify|explain|go (?:deeper|further|into)|dive|break (?:it|this|that) down|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions))\\b";
+/**
+ * An offer to work on the reply itself: a verb plus an object that points back at the text.
+ * "Explain the rules to Sam" has no such object, so it is a plain question and is kept.
+ */
+const OFFER_OBJECT =
+  "(?:it|this|that|the (?:text|draft|essay|email|post|article|answer|list|summary)|a (?:shorter|longer) version|more examples|more details?|any changes|anything else)\\b";
+const OFFER =
+  `(?:(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|reformat|clarify|explain)(?: (?:on|upon))? ${OFFER_OBJECT}` +
+  "|make (?:it|this|that) (?:shorter|longer|simpler|clearer|more \\w+|less \\w+)\\b" +
+  "|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions)\\b)";
 
 /** Closers removed at the end of any paragraph. */
 const CLOSERS = [
   /^(?:I )?hope (?:this|that) helps(?: you)?[.!]*$/i,
   /^let me know if you have any (?:other|more|further) questions[.!]*$/i,
-  new RegExp(
-    `^let me know if you(?:['’]d| would) like (?:me to ${OFFERS}|any (?:other |further |more )?(?:changes|adjustments|edits|revisions|tweaks)\\b|(?:a|an) (?:\\w+ )?(?:version|draft)\\b|more (?:details?|information|examples)\\b)[^.!?\\n]{0,120}[.!]*$`,
-    "i",
-  ),
+  /^let me know if you(?:['\u2019]d| would) like (?:any (?:other |further |more )?(?:changes|adjustments|edits|revisions|tweaks)\b|(?:a|an) (?:\w+ )?(?:version|draft)\b|more (?:details?|information|examples)\b)[^.!?\n]{0,120}[.!]*$/i,
   /^feel free to (?:ask|reach out|let me know)(?: me| to me)?(?: if\b[^.!?\n]{0,120}| with (?:any )?(?:other |more |further )?questions\b[^.!?\n]{0,60}| for (?:more|further|clarification|help|assistance)\b[^.!?\n]{0,60})?[.!]*$/i,
   /^happy (?:writing|coding)!+$/i,
 ];
-/** Closers removed only as the last sentences of the text, since people ask these too. */
+/** Closers removed only among the last sentences of the text, since people ask these too. */
 const FINAL_CLOSERS = [
-  new RegExp(`^would you like me to ${OFFERS}[^.!?\\n]{0,150}\\?$`, "i"),
-  /^is there anything else(?: I can (?:help(?: you)? with|do for you)| you(?:['’]d| would) like to know)?\?$/i,
+  new RegExp(`^would you like me to ${OFFER}[^.!?\\n]{0,150}\\?$`, "i"),
+  new RegExp(
+    `^let me know if you(?:['\u2019]d| would) like me to ${OFFER}[^.!?\\n]{0,120}[.!]*$`,
+    "i",
+  ),
+  /^is there anything else(?: I can (?:help(?: you)? with|do for you)| you(?:['\u2019]d| would) like to know)?\?$/i,
 ];
 
 const CLOSER_MESSAGE =
@@ -202,7 +210,7 @@ export const chatCloser: Rule = {
       output: "The bridge opened in 1932.",
     },
     {
-      input: "The bridge opened in 1932.\n\nWould you like me to expand on its history?",
+      input: "The bridge opened in 1932.\n\nWould you like me to expand on this?",
       output: "The bridge opened in 1932.",
     },
     {
@@ -211,6 +219,14 @@ export const chatCloser: Rule = {
     },
     {
       input: "The meeting is at noon. Let me know if Tuesday works.",
+      flagged: [],
+    },
+    {
+      input: "I can do it. Would you like me to explain the rules to Sam?",
+      flagged: [],
+    },
+    {
+      input: "Let me know if you'd like me to explain it to your mother.\n\nSee you Friday.",
       flagged: [],
     },
     {
@@ -234,7 +250,7 @@ export const aiSelfReference = phraseRule(
     signal: "strong",
     summary:
       'The sentence starts with a chatbot describing itself, as in "As an AI language model,".',
-    why: 'Phrases such as "As an AI language model," are a chatbot talking about itself. They never belong in writing that a person presents as their own, and Wikipedia\'s Signs of AI writing page lists them among the clearest leftovers. The phrase is removed and the rest of the sentence is kept, starting with a capital letter.',
+    why: 'Phrases such as "As an AI language model," are a chatbot talking about itself. A reader who meets one in a finished text is left wondering who is speaking, and Wikipedia\'s Signs of AI writing page lists them among the clearest leftovers. The phrase is removed and the rest of the sentence is kept, starting with a capital letter.',
     examples: [
       {
         input: "As an AI language model, I cannot browse the web.",

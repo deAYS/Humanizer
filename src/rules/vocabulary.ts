@@ -1,15 +1,6 @@
 import type { PhraseOption, PhrasePattern } from "./phrase.ts";
 import { phraseRule } from "./phrase.ts";
 
-/** Words that, right before a plural "serve as", make "are" ungrammatical or wrong. */
-const NOT_BEFORE_ARE = "to|I|he|she|it|that|do|does|did|not|cannot|never";
-/**
- * Words that take a bare verb, so "serve" after them is not a present-tense plural even with a
- * word or two between: "Let it serve as", "would also serve as".
- */
-const BARE_VERB_BEFORE =
-  "can|could|will|would|shall|should|may|might|must|let|lets|help|helps|helped|make|makes|made";
-
 export const copulaAvoidance = phraseRule(
   {
     id: "copula-avoidance",
@@ -18,15 +9,15 @@ export const copulaAvoidance = phraseRule(
     kind: "suggestion",
     signal: "strong",
     summary: '"Serves as", "stands as" or "boasts" is a roundabout way to say "is" or "has".',
-    why: 'Chatbots tend to avoid plain "is" and "has". A museum "serves as a reminder", a town "boasts a harbour", a statue "stands as a symbol". Each is a longer way of saying "is" or "has", and the habit is listed on Wikipedia\'s Signs of AI writing page. Past tense is left alone, because "He served as mayor" describes a real office held. The plain verb is offered as a suggestion.',
+    why: 'Chatbots tend to avoid plain "is" and "has". A museum "serves as a reminder", a town "boasts a harbour", a statue "stands as a symbol". Each is a longer way of saying "is" or "has", and the habit is listed on Wikipedia\'s Signs of AI writing page. Past tense is left alone, because "He served as mayor" describes a real office held. Only the singular forms are matched, because the plural "serve as" follows too many verbs ("let them serve as", "ask that they serve as") for "are" to fit. The plain verb is offered as a suggestion.',
     examples: [
       {
         input: "The museum serves as a reminder of the war. The towns boast a harbour.",
         output: "The museum is a reminder of the war. The towns have a harbour.",
       },
       {
-        input: "Serves as the main entrance. The parks serve as a buffer.",
-        output: "Is the main entrance. The parks are a buffer.",
+        input: "The tower stands as a symbol. The inn boasts an old bar.",
+        output: "The tower is a symbol. The inn has an old bar.",
       },
       {
         input:
@@ -35,7 +26,7 @@ export const copulaAvoidance = phraseRule(
       },
       {
         input:
-          "Let it serve as a lesson. It would also serve as a guide. I ask that he serve as the chair.",
+          "Let it serve as a lesson. It would also serve as a guide. I ask that he serve as the chair. They'll serve as a guide. Let these old notes serve as a guide. Did they ever serve as a guide? We had them serve as the jury. We ask that they serve as the chair. The parks serve as a buffer.",
         flagged: [],
       },
     ],
@@ -45,14 +36,6 @@ export const copulaAvoidance = phraseRule(
       re: /\b(?:serves|stands) as (a|an|the)\b/,
       message: '"Serves as" is a roundabout way to say "is".',
       options: [{ label: "is", replacement: "is $1" }],
-    },
-    {
-      // Needs a word before it, so a command such as "Serve as a mentor." is left alone.
-      re: new RegExp(
-        `(?<=\\w )(?<!\\b(?:${NOT_BEFORE_ARE}) |n['’]t )(?<!\\b(?:${BARE_VERB_BEFORE})(?: [\\w'’]+)? )\\b(?:serve|stand) as (a|an|the)\\b`,
-      ),
-      message: '"Serve as" is a roundabout way to say "are".',
-      options: [{ label: "are", replacement: "are $1" }],
     },
     {
       re: /\bboasts (a|an)\b(?! (?:lot|bit|little|great deal)\b)/,
