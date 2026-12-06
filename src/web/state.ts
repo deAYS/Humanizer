@@ -93,6 +93,21 @@ export function acceptAllSuggestions(state: ViewState): ViewState {
   return { analysis: state.analysis, choices, ignored: state.ignored };
 }
 
+/** Pending suggestions from one rule, in footnote order. */
+export function pendingForRule(state: ViewState, r: ApplyResult, ruleId: string): string[] {
+  const ids = new Set(state.analysis.findings.filter((f) => f.ruleId === ruleId).map((f) => f.id));
+  return pendingSuggestions(state, r).filter((id) => ids.has(id));
+}
+
+/** "Accept all" for one rule: the first option of each of its pending suggestions. */
+export function acceptRuleSuggestions(state: ViewState, ruleId: string): ViewState {
+  const pending = pendingForRule(state, result(state), ruleId);
+  if (pending.length === 0) return state;
+  const choices = new Map(state.choices);
+  for (const id of pending) choices.set(id, 0);
+  return { analysis: state.analysis, choices, ignored: state.ignored };
+}
+
 /** Footnote numbers in order of span start. They depend only on the analysis. */
 export function numberFindings(analysis: Analysis): Map<string, number> {
   return new Map(analysis.findings.map((f, i) => [f.id, i + 1]));

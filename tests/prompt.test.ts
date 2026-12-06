@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { analyze, apply, defaultChoices } from "../src/core/index.ts";
 import { rules } from "../src/rules/index.ts";
-import { PROMPT_INTRO, rewritePrompt } from "../src/web/prompt.ts";
+import { copyTexts, PROMPT_INTRO, rewritePrompt } from "../src/web/prompt.ts";
 import { SAMPLE } from "../src/web/sample.ts";
 import { acceptAllSuggestions, createState, ignore, result, toggle } from "../src/web/state.ts";
 
@@ -88,5 +88,24 @@ describe("rewritePrompt", () => {
     expect(promptFor("Experts say the bridge\nis old. Fine.")).toContain(
       '1. "Experts say the bridge is old."',
     );
+  });
+});
+
+describe("copyTexts", () => {
+  const text = "Experts say the \u201Cbridge\u201D is old. The river is wide.";
+
+  it("builds the prompt from the result as shown, straight quotes included", () => {
+    const s = createState(text);
+    const straight = copyTexts(s, result(s), true);
+    expect(straight.text).toBe('Experts say the "bridge" is old. The river is wide.');
+    expect(straight.prompt).toContain('1. "Experts say the "bridge" is old."');
+    expect(straight.shown.text).toBe(straight.text);
+  });
+
+  it("keeps curly quotes in both when straightening is off", () => {
+    const s = createState(text);
+    const curly = copyTexts(s, result(s), false);
+    expect(curly.text).toBe(text);
+    expect(curly.prompt).toContain('1. "Experts say the \u201Cbridge\u201D is old."');
   });
 });

@@ -1,12 +1,13 @@
 import "./styles.css";
 import type { ApplyResult } from "../core/index.ts";
-import { rewritePrompt } from "./prompt.ts";
-import { straightenResult } from "./quotes.ts";
+import type { CopyTexts } from "./prompt.ts";
+import { copyTexts } from "./prompt.ts";
 import { renderFindings, renderResult } from "./render.ts";
 import { SAMPLE } from "./sample.ts";
 import type { ViewState } from "./state.ts";
 import {
   acceptAllSuggestions,
+  acceptRuleSuggestions,
   counts,
   createState,
   ignore,
@@ -48,6 +49,7 @@ const ui = {
   findings: byId<HTMLElement>("findings"),
   findingsTitle: byId<HTMLElement>("findings-title"),
   summary: byId<HTMLParagraphElement>("summary"),
+  weakNote: byId<HTMLParagraphElement>("weak-note"),
   stateClean: byId<HTMLElement>("state-clean"),
   groupsHost: byId<HTMLDivElement>("groups-host"),
   themeToggle: byId<HTMLButtonElement>("theme-toggle"),
@@ -57,7 +59,7 @@ type Phase =
   | { kind: "empty" }
   | { kind: "checking" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; view: ViewState; result: ApplyResult; prompt: string };
+  | { kind: "ready"; view: ViewState; result: ApplyResult };
 
 let phase: Phase = { kind: "empty" };
 /** Bumped on every edit, so an analysis that finishes after a newer edit is dropped. */
@@ -65,34 +67,49 @@ let generation = 0;
 let debounce: ReturnType<typeof setTimeout> | undefined;
 /** The finding last jumped to, kept across re-renders: its row or its marker in the text. */
 let current: { where: "row" | "ref"; findingId: string } | null = null;
+/** What the copy buttons copy, as last drawn. */
+let texts: CopyTexts | null = null;
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
 function ready(view: ViewState): Phase {
-  const r = result(view);
-  return { kind: "ready", view, result: r, prompt: rewritePrompt(view.analysis, r, view.ignored) };
+  return { kind: "ready", view, result: result(view) };
 }
 
 /* ---- Rendering ----------------------------------------------------------------------- */
+
+/**
+ * Disabled buttons stay focusable (aria-disabled) and say why: a title for the mouse, and the
+ * same reason as the accessible description, from a hidden element next to the button.
+ */
+function reasonFor(button: HTMLButtonElement): HTMLElement {
+  const id = `${button.id}-reason`;
+  const existing = document.getElementById(id);
+  if (existing) return existing;
+  const span = document.createElement("span");
+  span.id = id;
+  span.hidden = true;
+  button.after(span);
+  return span;
+}
 
 function setEnabled(button: HTMLButtonElement, enabled: boolean, reason: string): void {
   if (enabled) {
     button.removeAttribute("aria-disabled");
     button.removeAttribute("title");
+    button.removeAttribute("aria-describedby");
   } else {
+    const why = reasonFor(button);
+    why.textContent = reason;
     button.setAttribute("aria-disabled", "true");
+    button.setAttribute("aria-describedby", why.id);
     button.title = reason;
   }
 }
 
 const isEnabled = (button: HTMLButtonElement) => button.getAttribute("aria-disabled") !== "true";
-
-/** The result as shown and copied: with straight quotes when that setting is on. */
-function shownResult(r: ApplyResult): ApplyResult {
-  return ui.straighten.checked ? straightenResult(r) : r;
-}
 
 function setSummary(text: string): void {
   // Rewriting the same text would make screen readers announce it again.
@@ -108,8 +125,10 @@ function draw(): void {
   ui.errorMessage.textContent = phase.kind === "error" ? phase.message : "";
 
   if (phase.kind !== "ready") {
+    texts = null;
     ui.outputHost.replaceChildren();
     ui.groupsHost.replaceChildren();
+    ui.weakNote.hidden = true;
     setSummary("");
     setEnabled(ui.copyResult, false, STRINGS.nothingToCopy);
     setEnabled(ui.acceptAll, false, STRINGS.nothingToAccept);
@@ -117,18 +136,23 @@ function draw(): void {
     return;
   }
 
-  const { view, result: r, prompt } = phase;
+  const { view, result: r } = phase;
   const showChanges = ui.showChanges.checked;
-  const shown = shownResult(r);
-  ui.outputHost.replaceChildren(renderResult(shown, view.analysis, showChanges));
+  const t = copyTexts(view, r, ui.straighten.checked);
+  texts = t;
+  ui.outputHost.replaceChildren(renderResult(t.shown, view.analysis, showChanges, view.ignored));
   ui.groupsHost.replaceChildren(renderFindings(view, r, showChanges));
   const c = counts(view, r);
   setSummary(STRINGS.summary(c.fixed, c.suggestions, c.review));
+  const covered = new Set(r.covered);
+  ui.weakNote.hidden = !view.analysis.findings.some(
+    (f) => f.signal === "weak" && !covered.has(f.id),
+  );
   ui.stateClean.hidden = view.analysis.findings.length > 0;
 
-  setEnabled(ui.copyResult, shown.text !== "", STRINGS.nothingToCopy);
+  setEnabled(ui.copyResult, t.text !== "", STRINGS.nothingToCopy);
   setEnabled(ui.acceptAll, pendingSuggestions(view, r).length > 0, STRINGS.nothingToAccept);
-  setEnabled(ui.copyPrompt, prompt !== "", STRINGS.nothingToRewrite);
+  setEnabled(ui.copyPrompt, t.prompt !== "", STRINGS.nothingToRewrite);
   markCurrent();
 }
 
@@ -145,6 +169,7 @@ function render(): void {
 
 function check(): void {
   clearTimeout(debounce);
+  debounce = undefined;
   hideFallback();
   current = null;
   const text = ui.input.value;
@@ -179,6 +204,11 @@ ui.input.addEventListener("input", () => {
   debounce = setTimeout(check, DEBOUNCE_MS);
 });
 
+/** Runs a check the debounce is still holding, so a button acts on the text as it is now. */
+function flushPending(): void {
+  if (debounce !== undefined) check();
+}
+
 /**
  * Replaces the whole input through the editing commands where the browser has them, so Ctrl+Z
  * brings back what was there.
@@ -209,12 +239,17 @@ ui.loadExample.addEventListener("click", () => {
 
 ui.clear.addEventListener("click", () => replaceInput(""));
 
-ui.showChanges.addEventListener("change", render);
-ui.straighten.addEventListener("change", render);
+for (const box of [ui.showChanges, ui.straighten]) {
+  box.addEventListener("change", () => {
+    hideFallback();
+    render();
+  });
+}
 
 /* ---- Findings ------------------------------------------------------------------------ */
 
 function update(next: ViewState): void {
+  hideFallback();
   try {
     phase = ready(next);
   } catch (e) {
@@ -230,28 +265,58 @@ function rowFor(findingId: string): HTMLElement | undefined {
   return undefined;
 }
 
+function blockFor(ruleId: string): HTMLElement | undefined {
+  for (const li of ui.groupsHost.querySelectorAll<HTMLElement>("li.rule-block")) {
+    if (li.dataset.rule === ruleId) return li;
+  }
+  return undefined;
+}
+
+/** When an action ended in the error state, moves focus to the message. */
+function focusError(): boolean {
+  if (phase.kind !== "error") return false;
+  ui.stateError.focus();
+  return true;
+}
+
+/** After an action: the error when there is one, else `target`, else the findings heading. */
+function focusAfter(target: HTMLElement | null | undefined): void {
+  if (!focusError()) (target ?? ui.findingsTitle).focus();
+}
+
 ui.groupsHost.addEventListener("click", (event) => {
   const b = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   if (!b || phase.kind !== "ready") return;
-  const id = b.dataset.id as string;
+  const { action, id, rule, option } = b.dataset;
+  // The text changed since this list was drawn: check it first, then act only if the finding
+  // is still there (the list it was in has just been replaced).
+  flushPending();
+  if (phase.kind !== "ready") return;
   const v = phase.view;
+  const known = v.analysis.findings.some((f) => (rule ? f.ruleId === rule : f.id === id));
+  if (!known) {
+    focusAfter(null);
+    return;
+  }
   try {
-    if (b.dataset.action === "choose") update(toggle(v, id, Number(b.dataset.option)));
-    else if (b.dataset.action === "toggle") update(toggle(v, id));
-    else update(ignore(v, id));
+    if (action === "accept-rule") update(acceptRuleSuggestions(v, rule as string));
+    else if (action === "choose") update(toggle(v, id as string, Number(option)));
+    else if (action === "toggle") update(toggle(v, id as string));
+    else update(ignore(v, id as string));
   } catch (e) {
     phase = { kind: "error", message: messageOf(e) };
     render();
-    return;
   }
-  // The row was drawn again; keep the keyboard in the same row.
-  const first = rowFor(id)?.querySelector("button");
-  (first ?? ui.findingsTitle).focus();
+  // The row was drawn again; keep the keyboard in the same row, or the rule's first row.
+  const where = rule ? blockFor(rule) : rowFor(id as string);
+  focusAfter(where?.querySelector<HTMLElement>("li.finding button"));
 });
 
 ui.acceptAll.addEventListener("click", () => {
+  flushPending();
   if (!isEnabled(ui.acceptAll) || phase.kind !== "ready") return;
   update(acceptAllSuggestions(phase.view));
+  focusError();
 });
 
 /* ---- Footnote jumps ------------------------------------------------------------------ */
@@ -267,6 +332,10 @@ function markCurrent(): void {
           (a) => a.dataset.id === findingId,
         );
   target?.classList.add("is-current");
+  // The underlined words that finding points at.
+  for (const hit of ui.outputHost.querySelectorAll<HTMLElement>("span.hit")) {
+    if (hit.dataset.ids?.split(" ").includes(findingId)) hit.classList.add("is-current");
+  }
 }
 
 // Markers and row numbers are real links (#finding-3, #ref-3). The handler adds what a plain
@@ -290,20 +359,30 @@ document.addEventListener("click", (event) => {
 /* ---- Copying ------------------------------------------------------------------------- */
 
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
+let statusFrame: number | undefined;
+
+function clearStatus(): void {
+  clearTimeout(statusTimer);
+  if (statusFrame !== undefined) cancelAnimationFrame(statusFrame);
+  statusFrame = undefined;
+  ui.copyStatus.textContent = "";
+}
 
 function say(message: string, clearAfter?: number): void {
-  clearTimeout(statusTimer);
-  ui.copyStatus.textContent = "";
+  clearStatus();
   // A fresh text node after a clear, so "Copied" twice in a row is announced twice.
-  requestAnimationFrame(() => {
+  statusFrame = requestAnimationFrame(() => {
+    statusFrame = undefined;
     ui.copyStatus.textContent = message;
     if (clearAfter) statusTimer = setTimeout(() => (ui.copyStatus.textContent = ""), clearAfter);
   });
 }
 
+/** Hides the copy fallback and the copy message: both describe text that is about to change. */
 function hideFallback(): void {
   ui.fallback.hidden = true;
   ui.fallbackText.value = "";
+  clearStatus();
 }
 
 async function copy(text: string): Promise<void> {
@@ -322,13 +401,15 @@ async function copy(text: string): Promise<void> {
 }
 
 ui.copyResult.addEventListener("click", () => {
-  if (!isEnabled(ui.copyResult) || phase.kind !== "ready") return;
-  void copy(shownResult(phase.result).text);
+  flushPending();
+  if (!isEnabled(ui.copyResult) || !texts) return;
+  void copy(texts.text);
 });
 
 ui.copyPrompt.addEventListener("click", () => {
-  if (!isEnabled(ui.copyPrompt) || phase.kind !== "ready") return;
-  void copy(phase.prompt);
+  flushPending();
+  if (!isEnabled(ui.copyPrompt) || !texts) return;
+  void copy(texts.prompt);
 });
 
 /* ---- Theme --------------------------------------------------------------------------- */

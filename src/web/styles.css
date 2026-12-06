@@ -100,6 +100,7 @@ pre {
 .site-nav ul,
 .footer-row,
 .rows,
+.items,
 .limits {
   list-style: none;
   padding: 0;
@@ -399,6 +400,8 @@ button:disabled {
   color: inherit;
 }
 
+/* 0.875rem from 560 to 900 px, where 1rem would push the 56-column wordmark past the header;
+   1rem from 900 px (see the layout states). */
 .wordmark {
   font-family: var(--mono);
   font-size: 0.875rem;
@@ -501,8 +504,9 @@ h1 {
   margin-top: var(--s2);
 }
 
-/* The source text sits straight in its pane: the ASCII frame is its border, and the pane going
-   active (ink frame, inverted title) is its focus indicator. */
+/* The source text sits straight in its pane: the ASCII frame is its border. The pane goes active
+   (ink frame, inverted title) whenever focus is inside it, buttons included, so the textarea also
+   draws its own ring, in the gap between the side bars and the text. */
 .input {
   display: block;
   width: 100%;
@@ -517,7 +521,8 @@ h1 {
 }
 
 .input:focus-visible {
-  outline: none;
+  outline: 2px solid var(--text);
+  outline-offset: 5px;
 }
 
 /* Sits at the end of the button row, so "Copied" appears without moving the text below. It
@@ -630,10 +635,35 @@ h1 {
   color: var(--bg);
 }
 
+/* Words an open suggestion or flag points at: a dotted underline, solid while its finding is the
+   one jumped to. The line style is the cue, the accent colour only repeats it. */
+.output .hit {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
+}
+
+.output .hit.is-current {
+  text-decoration-style: solid;
+}
+
+/* An inline-block stops the underline from running under a marker inside the words. */
+.output .hit .ref {
+  display: inline-block;
+}
+
 /* ---- Findings -------------------------------------------------------------------------- */
 
 .summary {
   font-weight: 700;
+}
+
+.weak-note {
+  margin-top: var(--s1);
+  color: var(--muted);
 }
 
 .group {
@@ -648,7 +678,20 @@ h1 {
   margin-top: var(--s3);
 }
 
-/* A row hangs off its number: "[12]" right-aligned in a fixed column, the body beside it. */
+/* One block per rule: its name, message and "Accept all" line up with the item text, and each
+   item hangs off its number, "[12]" right-aligned in a fixed column. */
+.rule-block + .rule-block {
+  margin-top: var(--s5);
+}
+
+.block-head {
+  padding-left: 7ch;
+}
+
+.items {
+  margin-top: var(--s2);
+}
+
 .finding {
   display: grid;
   grid-template-columns: 6ch minmax(0, 1fr);
@@ -657,7 +700,7 @@ h1 {
 }
 
 .finding + .finding {
-  margin-top: var(--s5);
+  margin-top: var(--s3);
 }
 
 .finding:focus {
@@ -711,17 +754,17 @@ h1 {
 .weak {
   color: var(--muted);
   font-weight: 400;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: help;
 }
 
 .message {
   margin-top: var(--s1);
 }
 
+.finding .message {
+  margin-top: 0;
+}
+
 .excerpt {
-  margin-top: var(--s1);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -731,15 +774,17 @@ h1 {
   margin-top: var(--s2);
 }
 
-.finding .actions {
+.actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s3);
+}
+
+.block-head .actions {
   margin-top: var(--s1);
 }
 
-.finding[data-state="ignored"] .message,
-.finding[data-state="ignored"] .rule {
+.finding[data-state="ignored"] .message {
   color: var(--muted);
 }
 
@@ -939,6 +984,14 @@ h1 {
     gap: var(--s6);
     margin-top: var(--s7);
     padding-bottom: var(--s7);
+  }
+}
+
+/* From 900 px the wordmark has room for 1rem, which reads better than the smaller size. */
+@media (min-width: 900px) {
+  .wordmark {
+    font-size: 1rem;
+    line-height: 1.1;
   }
 }
 

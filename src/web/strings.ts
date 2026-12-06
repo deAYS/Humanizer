@@ -11,7 +11,6 @@ export const STRINGS = {
   nothingToCopy: "Nothing to copy yet",
   nothingToAccept: "No suggestions left to accept",
   weak: "weak signal",
-  weakTitle: "Common in human writing too. It counts for more when other patterns are present.",
   undo: "Undo",
   redo: "Redo",
   ignore: "Ignore",
@@ -32,6 +31,10 @@ export const STRINGS = {
   /** Hidden text that tells a button which row it belongs to. */
   forFinding: (n: number) => ` (finding ${n})`,
   findingSuffix: (n: number) => ` finding ${n}`,
+  /** Visible label of a rule's "Accept all" button, "[ Accept all 3 ]". */
+  acceptRule: (n: number) => `Accept all ${n}`,
+  /** Hidden rest of its name: "Accept all 3 Emoji marker suggestions". */
+  acceptRuleName: (ruleName: string) => ` ${ruleName} suggestions`,
   /** Accessible name of the "[4]" link in "Conflicts with [4]". */
   conflictLink: (n: number) => `Finding ${n}`,
   summary: (fixed: number, suggestions: number, review: number) =>

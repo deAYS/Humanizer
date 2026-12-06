@@ -7,10 +7,17 @@ import { escapeHtml, fillRuleMarkers, ruleSampleHtml } from "../src/web/static-h
 import { STRINGS } from "../src/web/strings.ts";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/web/styles.css", import.meta.url), "utf8");
 
 const INLINE = new Set(["a", "span", "code", "strong", "em", "abbr", "kbd", "label"]);
 
-/** The text a reader sees: no head, scripts or comments; block elements become paragraphs. */
+/**
+ * The text a reader sees: no head, scripts or comments; block elements become paragraphs.
+ * The title is kept, but the rest of the head is left out on purpose: the meta description, the
+ * Open Graph text and the JSON-LD name the very patterns the tool finds ("delve", "I hope this
+ * helps") so search engines can match them. Quoting a pattern is not using it, but the rules
+ * cannot tell the difference, and that text is never shown on the page.
+ */
 function visibleText(source: string): string {
   const title = /<title>([\s\S]*?)<\/title>/.exec(source)?.[1] ?? "";
   const body = /<body>([\s\S]*)<\/body>/.exec(source)?.[1] ?? "";
@@ -33,9 +40,28 @@ function visibleText(source: string): string {
   return paragraphs.join("\n\n");
 }
 
+/** The words CSS puts on the page or in front of screen readers, e.g. " [removed: ". */
+function cssText(): string[] {
+  return [...css.matchAll(/content:\s*"([^"]*)"/g)]
+    .map((m) => (m[1] as string).trim())
+    .filter((t) => /[a-z]/i.test(t));
+}
+
+/** Strings the script joins into one sentence, checked as the reader gets them. */
+function joinedText(): string[] {
+  return [
+    `${STRINGS.conflictBefore}[4]${STRINGS.conflictAfter}`,
+    `${STRINGS.acceptedPrefix}remove`,
+    STRINGS.summary(1, 1, 1),
+    STRINGS.summary(0, 0, 0),
+    `${STRINGS.acceptRule(3)}${STRINGS.acceptRuleName("Emoji marker")}`,
+    `${STRINGS.acceptPrefix}is${STRINGS.forFinding(3)}`,
+  ];
+}
+
 /** Every string the script can put on the page, one per paragraph. */
 function scriptText(): string {
-  const out: string[] = [PROMPT_INTRO];
+  const out: string[] = [PROMPT_INTRO, ...cssText(), ...joinedText()];
   const walk = (value: unknown) => {
     if (typeof value === "string") out.push(value.trim());
     else if (typeof value === "function") out.push(String(value(1, 2, 3)).trim());
@@ -65,6 +91,15 @@ describe("the page's own copy", () => {
 
   it("passes its own checker: no strong finding in the strings the script adds", () => {
     expect(strongFindings(scriptText())).toEqual([]);
+  });
+
+  it("covers the spoken CSS labels and the sentences the script joins", () => {
+    expect(cssText()).toEqual(expect.arrayContaining(["[removed:", "[added:"]));
+    const text = scriptText();
+    expect(text).toContain("Conflicts with [4]. Undo that one to apply this.");
+    expect(text).toContain("Accepted: remove");
+    expect(text).toContain("1 fixed, 1 suggestion, 1 to review");
+    expect(text).toContain("Accept all 3 Emoji marker suggestions");
   });
 
   it("has no em dash character in the page or its strings", () => {
@@ -101,6 +136,23 @@ describe("rule sample", () => {
     expect(sample).toContain('<a href="/Humanizer/rules/chat-opener/">Chatbot opener</a>');
     expect(sample).toContain("&quot;Serves as&quot; for &quot;is&quot;");
     expect(() => ruleSampleHtml(rules, ["no-such-rule"])).toThrow(/no-such-rule/);
+  });
+
+  it("counts every rule the rule modules define, so the page count cannot drift", async () => {
+    const dir = new URL("../src/rules/", import.meta.url);
+    const defined = new Set<string>();
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "index.ts")) {
+      const mod: Record<string, unknown> = await import(new URL(file, dir).href);
+      for (const value of Object.values(mod)) {
+        const rule = value as { id?: unknown; detect?: unknown };
+        if (typeof rule?.id === "string" && typeof rule.detect === "function") defined.add(rule.id);
+      }
+    }
+    expect(defined.size).toBe(rules.length);
+    expect(new Set(rules.map((r) => r.id))).toEqual(defined);
+    // The page has no number of its own: the link text is filled from the rule list.
+    expect(html).toContain("All <!--rule-count--> rules");
+    expect(fillRuleMarkers(html, rules)).toContain(`All ${defined.size} rules</a>`);
   });
 
   it("fills both markers in index.html", () => {

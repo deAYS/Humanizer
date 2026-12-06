@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft, FindingKind, Rule, Span, TextModel } from "../src/core/index.ts";
 import {
   acceptAllSuggestions,
+  acceptRuleSuggestions,
   counts,
   createState,
   ignore,
@@ -160,6 +161,44 @@ describe("acceptAllSuggestions", () => {
     const s = toggle(createState(TEXT, covering), "cut@0", 0);
     expect(result(s).covered).toEqual(["inner@6"]);
     expect(acceptAllSuggestions(s).choices.has("inner@6")).toBe(false);
+  });
+});
+
+describe("acceptRuleSuggestions", () => {
+  const many = [
+    fakeRule("emo", "suggestion", [
+      { span: { start: 0, end: 5 }, replacements: ["", "x"] },
+      { span: { start: 6, end: 10 }, replacements: [""] },
+      { span: { start: 11, end: 16 }, replacements: [""] },
+    ]),
+    fakeRule("other", "suggestion", [{ span: { start: 17, end: 22 }, replacements: ["D"] }]),
+  ];
+
+  it("takes the first option of that rule's open suggestions and leaves other rules alone", () => {
+    const s = acceptRuleSuggestions(createState(TEXT, many), "emo");
+    expect([...s.choices]).toEqual([
+      ["emo@0", 0],
+      ["emo@6", 0],
+      ["emo@11", 0],
+    ]);
+    expect(s.choices.has("other@17")).toBe(false);
+    expect(result(s).text).toBe("delta");
+  });
+
+  it("keeps picked options and ignored findings of the same rule", () => {
+    let s = createState(TEXT, many);
+    s = toggle(s, "emo@0", 1);
+    s = ignore(s, "emo@11");
+    const all = acceptRuleSuggestions(s, "emo");
+    expect(all.choices.get("emo@0")).toBe(1);
+    expect(all.choices.get("emo@6")).toBe(0);
+    expect(all.choices.has("emo@11")).toBe(false);
+    expect(all.ignored.has("emo@11")).toBe(true);
+  });
+
+  it("returns the same state when the rule has nothing open", () => {
+    const s = createState(TEXT, many);
+    expect(acceptRuleSuggestions(s, "nope")).toBe(s);
   });
 });
 

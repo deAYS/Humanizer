@@ -1,6 +1,8 @@
 import type { Analysis, ApplyResult, Sentence, Span } from "../core/index.ts";
 import { buildModel } from "../core/index.ts";
 import { rules } from "../rules/index.ts";
+import { straightenResult } from "./quotes.ts";
+import type { ViewState } from "./state.ts";
 
 export const PROMPT_INTRO =
   "Rewrite the passages below so they read like a person wrote them. Keep the meaning and the facts. Use plain words, vary the sentence length, and cut anything that only adds emphasis. Do not add new information. Return only the rewritten passages, numbered the same way.";
@@ -98,4 +100,19 @@ export function rewritePrompt(
   }
   if (blocks.length === 0) return "";
   return `${PROMPT_INTRO}\n\n${blocks.join("\n\n")}`;
+}
+
+export interface CopyTexts {
+  /** The result as the page shows it: with straight quotes when that setting is on. */
+  shown: ApplyResult;
+  /** What Copy result copies. */
+  text: string;
+  /** What Copy rewrite prompt copies, quoting the same shown text. */
+  prompt: string;
+}
+
+/** Both copy buttons' texts, built from one shown result so they never disagree. */
+export function copyTexts(view: ViewState, r: ApplyResult, straighten: boolean): CopyTexts {
+  const shown = straighten ? straightenResult(r) : r;
+  return { shown, text: shown.text, prompt: rewritePrompt(view.analysis, shown, view.ignored) };
 }

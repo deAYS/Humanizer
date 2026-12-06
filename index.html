@@ -152,7 +152,7 @@
                     catches.
                   </p>
                   <p class="state" id="state-checking" hidden>Checking...</p>
-                  <div class="state state-error" id="state-error" hidden>
+                  <div class="state state-error" id="state-error" tabindex="-1" hidden>
                     <p>
                       Something went wrong while checking this text:
                       <span id="error-message"></span>
@@ -186,6 +186,10 @@
                 <span class="bar" aria-hidden="true"></span>
                 <span class="bar bar-end" aria-hidden="true"></span>
                 <p class="summary" id="summary" role="status"></p>
+                <p class="weak-note" id="weak-note" hidden>
+                  weak signal: common in human writing too. It counts for more when other patterns
+                  are present.
+                </p>
                 <p class="state" id="state-clean" hidden>
                   No patterns found. That does not prove a person wrote it. It means none of the
                   rules matched.
