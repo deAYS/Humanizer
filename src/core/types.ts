@@ -67,6 +67,12 @@ export interface TextModel {
   protected: Span[];
   paragraphs: Paragraph[];
   sentences: Sentence[];
+  /**
+   * Matched pairs of double quotes, straight or curly, inside one paragraph, quote marks
+   * included. An unmatched mark is ignored. Quoted spans are not protected; rules use them
+   * to downgrade a fix to a suggestion.
+   */
+  quoted: Span[];
 }
 
 /** What a rule reports before the engine turns it into a Finding. */

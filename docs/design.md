@@ -37,11 +37,11 @@ Anti-goals, things that would make the project a failure even if the code works:
 
 The engine runs once per input and returns a list of findings. Each finding has a kind:
 
-| Kind       | Applied by default            | Examples                                                                                                                            |
-| ---------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| fix        | yes, each one can be reverted | chatbot openers and closers, "As an AI language model", leftover citation markers such as `oaicite`                                 |
-| suggestion | no, one click to accept       | "serves as" to "is", "delve into" to "look at", a spaced em dash to a comma or a period, "Additionally," at the start of a sentence |
-| flag       | no fix exists                 | inflated significance, vague attribution, negative parallelism, rule of three, unfilled placeholders                                |
+| Kind       | Applied by default            | Examples                                                                                                                                             |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fix        | yes, each one can be reverted | openers that praise the question, "As an AI language model", leftover citation markers such as `oaicite`                                             |
+| suggestion | no, one click to accept       | "serves as" to "is", "delve into" to "look at", a spaced em dash to a comma or a period, "Additionally," at the start of a sentence, chatbot closers |
+| flag       | no fix exists                 | inflated significance, vague attribution, negative parallelism, rule of three, unfilled placeholders                                                 |
 
 Only edits that cannot change meaning are fixes. Anything that depends on context (word swaps, punctuation, cutting a clause) is a suggestion.
 
@@ -66,7 +66,7 @@ Accept, Ignore and Revert only change the chosen set. The engine does not run ag
 
 Invariants with tests:
 
-- applying the default edits to their own output finds no further fixes (openers are removed in a loop, so "Great question! Certainly! Here is" loses both in one run)
+- applying the default edits to their own output finds no further fixes (openers are removed in a loop, so "Great question! You're absolutely right. Here is" loses both in one run)
 - protected spans come out byte for byte identical
 - text with no findings comes out unchanged
 
@@ -87,7 +87,7 @@ Input is treated as plain text that may contain Markdown. Output keeps the Markd
 
 Before any rule runs, the engine marks protected spans, which no rule reads or edits:
 
-- fenced code blocks and inline code
+- fenced code blocks, indented code blocks (four spaces or a tab after a blank line, unless they carry on a list item) and inline code
 - URLs and email addresses (one rule may remove tracking parameters such as `utm_source=chatgpt.com`; it is the only rule allowed inside a URL)
 - YAML front matter at the start of the text
 

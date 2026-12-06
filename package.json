@@ -24,7 +24,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "humanizer": "lib/cli/main.js"
+    "humanizer": "lib/cli/bin.js"
   },
   "exports": {
     ".": "./lib/core/index.js"
@@ -42,7 +42,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome ci .",
     "format": "biome check --write .",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "prepare": "npm run build:cli"
   },
   "devDependencies": {
