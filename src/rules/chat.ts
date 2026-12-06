@@ -1,6 +1,6 @@
 import { removeSentence, removeSpan, replaceSpan } from "../core/edits.ts";
 import { overlapsProtected } from "../core/text-model.ts";
-import type { Draft, Rule, Sentence, TextModel } from "../core/types.ts";
+import type { Draft, Rule, Sentence, Span, TextModel } from "../core/types.ts";
 import { phraseRule } from "./phrase.ts";
 
 /** The model's sentences grouped by paragraph index. */
@@ -18,81 +18,96 @@ function removal(model: TextModel, s: Sentence, message: string): Draft {
   };
 }
 
+/** Openers a person does not write to begin a piece of their own; removed by default. */
 const OPENER =
-  /^(?:certainly|of course|absolutely|sure|great question|good question|what a great question|excellent question|you['’]re absolutely right)(?:[!.]*|[!.,]* here(?: is|['’]s| are) [^\n]{0,200}:)$/i;
+  /^(?:certainly|great question|good question|excellent question|what a great question|you['’]re absolutely right)[!.]*$/i;
+/** Short answers a person also writes, as in a reply to "Can you come?"; only suggested. */
+const SHORT_ANSWER = /^(?:sure|of course|absolutely)[!.]*$/i;
+const OPENER_WORDS =
+  "(?:certainly|of course|absolutely|sure|great question|good question|what a great question|excellent question|you['’]re absolutely right)";
+const OPENER_HERE = new RegExp(
+  `^${OPENER_WORDS}[!.,]* here(?: is|['’]s| are) [^\\n]{0,200}:$`,
+  "i",
+);
 const HERE = /^here(?: is|['’]s| are) (?:a|an|the|your|some|my)\b[^\n]{0,200}:$/i;
 const HERE_LINE =
   /^here(?: is|['’]s| are) (?:a|an|the|your|some|my)\b[^\n]{0,200}:(?=[ \t]*\r?\n)/i;
 
-const OPENER_MESSAGE =
-  "This opening line is a chatbot replying to a request, not part of the text.";
-const HERE_MESSAGE = "This line introduces a chatbot's answer and is not part of the text.";
+const OPENER_MESSAGE = "Readers notice this line; it belongs to a chat, not to the finished text.";
+const PREAMBLE_MESSAGE =
+  "This opening line reads as a reply in a chat; remove it unless it belongs in the text.";
 
-function detectOpeners(model: TextModel): Draft[] {
+interface Leading {
+  openers: Draft[];
+  preambles: Draft[];
+}
+
+/**
+ * The chat-style lines at the very start of the text. The walk goes on through consecutive
+ * lines of either kind, across paragraphs they fill, and stops at the first sentence of real
+ * text, so a later line, such as "Sure." answering a question, is never taken.
+ */
+function leadingLines(model: TextModel): Leading {
   const { text } = model;
   const groups = byParagraph(model);
-  const drafts: Draft[] = [];
-  // Stays true while everything before the current paragraph is being removed.
-  let atTextStart = true;
-  model.paragraphs.forEach((paragraph, pi) => {
-    const sentences = groups[pi] ?? [];
-    if (paragraph.kind !== "text") {
-      atTextStart = false;
-      return;
-    }
-    let i = 0;
-    for (; i < sentences.length; i++) {
-      const s = sentences[i] as Sentence;
+  const found: Leading = { openers: [], preambles: [] };
+  for (let pi = 0; pi < model.paragraphs.length; pi++) {
+    if (model.paragraphs[pi]?.kind !== "text") return found;
+    for (const s of groups[pi] ?? []) {
       const body = text.slice(s.start, s.end);
       if (OPENER.test(body)) {
-        drafts.push(removal(model, s, OPENER_MESSAGE));
+        found.openers.push(removal(model, s, OPENER_MESSAGE));
         continue;
       }
-      if (atTextStart && HERE.test(body)) {
-        drafts.push(removal(model, s, HERE_MESSAGE));
+      if (SHORT_ANSWER.test(body) || OPENER_HERE.test(body) || HERE.test(body)) {
+        found.preambles.push(removal(model, s, PREAMBLE_MESSAGE));
         continue;
       }
-      const line = atTextStart ? HERE_LINE.exec(body) : null;
+      const line = HERE_LINE.exec(body);
       if (line) {
         // The sentence runs on past the line, so only the line goes.
         const span = { start: s.start, end: s.start + line[0].length };
-        drafts.push({
+        found.preambles.push({
           span,
-          message: HERE_MESSAGE,
+          message: PREAMBLE_MESSAGE,
           options: [{ label: "remove", edit: replaceSpan(span, "") }],
         });
       }
-      break;
+      return found;
     }
-    atTextStart = atTextStart && i === sentences.length;
-  });
-  return drafts;
+  }
+  return found;
 }
 
-/** Things a chatbot offers to do next; plain requests such as "pick you up" are left out. */
+/** Things a chatbot offers to do to its own answer; plain requests such as "pick you up" or "draft the invite" are left out. */
 const OFFERS =
-  "(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|translate|(?:re)?format|draft|generate|provide|clarify|explain|go (?:deeper|further|into)|dive|break (?:it|this|that) down|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions))\\b";
+  "(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|(?:re)?format|clarify|explain|go (?:deeper|further|into)|dive|break (?:it|this|that) down|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions))\\b";
 
+/** Closers removed at the end of any paragraph. */
 const CLOSERS = [
   /^(?:I )?hope (?:this|that) helps(?: you)?[.!]*$/i,
-  /^let me know if you have any (?:other|more|further) questions\b[^.!?\n]{0,80}[.!]*$/i,
+  /^let me know if you have any (?:other|more|further) questions[.!]*$/i,
   new RegExp(
     `^let me know if you(?:['’]d| would) like (?:me to ${OFFERS}|any (?:other |further |more )?(?:changes|adjustments|edits|revisions|tweaks)\\b|(?:a|an) (?:\\w+ )?(?:version|draft)\\b|more (?:details?|information|examples)\\b)[^.!?\\n]{0,120}[.!]*$`,
     "i",
   ),
   /^feel free to (?:ask|reach out|let me know)(?: me| to me)?(?: if\b[^.!?\n]{0,120}| with (?:any )?(?:other |more |further )?questions\b[^.!?\n]{0,60}| for (?:more|further|clarification|help|assistance)\b[^.!?\n]{0,60})?[.!]*$/i,
-  /^is there anything else(?: I can (?:help(?: you)? with|do for you)| you(?:['’]d| would) like to know)?\?$/i,
   /^happy (?:writing|coding)!+$/i,
 ];
-const WOULD_YOU = new RegExp(`^would you like me to ${OFFERS}[^.!?\\n]{0,150}\\?$`, "i");
+/** Closers removed only as the last sentences of the text, since people ask these too. */
+const FINAL_CLOSERS = [
+  new RegExp(`^would you like me to ${OFFERS}[^.!?\\n]{0,150}\\?$`, "i"),
+  /^is there anything else(?: I can (?:help(?: you)? with|do for you)| you(?:['’]d| would) like to know)?\?$/i,
+];
 
-const CLOSER_MESSAGE = "This closing line is a chatbot signing off, not part of the text.";
+const CLOSER_MESSAGE =
+  "Readers notice this sign-off; it belongs to a chat, not to the finished text.";
 
 function detectClosers(model: TextModel): Draft[] {
   const { text } = model;
   const groups = byParagraph(model);
   const drafts: Draft[] = [];
-  // Stays true while everything after the current paragraph is being removed.
+  // Stays true while everything after the current sentence is being removed.
   let atTextEnd = true;
   for (let pi = model.paragraphs.length - 1; pi >= 0; pi--) {
     const sentences = groups[pi] ?? [];
@@ -104,7 +119,8 @@ function detectClosers(model: TextModel): Draft[] {
     for (; i >= 0; i--) {
       const s = sentences[i] as Sentence;
       const body = text.slice(s.start, s.end);
-      if (!CLOSERS.some((re) => re.test(body)) && !(atTextEnd && WOULD_YOU.test(body))) break;
+      const final = atTextEnd && FINAL_CLOSERS.some((re) => re.test(body));
+      if (!final && !CLOSERS.some((re) => re.test(body))) break;
       drafts.push(removal(model, s, CLOSER_MESSAGE));
     }
     if (i >= 0) atTextEnd = false;
@@ -118,19 +134,15 @@ export const chatOpener: Rule = {
   category: "chat-leftovers",
   kind: "fix",
   signal: "strong",
-  summary: 'The text opens with a chatbot\'s reply to a request, such as "Certainly!".',
-  why: 'Chatbots often begin by answering the person who asked: "Certainly!", "Great question!", "Here is the revised text:". Those lines belong to the conversation, not to the piece of writing, and they are a clear sign that text was pasted straight out of a chat window. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only whole sentences at the start of the text or of a paragraph are removed, so "Of course the bridge fell." stays as it is.',
+  summary: 'The text opens with a line that answers a chat request, such as "Certainly!".',
+  why: 'Chatbots often begin by answering the person who asked, with "Certainly!", "Great question!" or "You\'re absolutely right." Those lines belong to the conversation, not to the piece of writing, and a reader who meets one at the top of a finished text is left wondering who is being answered. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only these whole sentences at the very start of the text are removed, so "Of course the bridge fell." and a "Certainly." that answers a question later on stay as they are. Short answers such as "Sure." and lines such as "Here is the summary:" are only suggested (see chat-preamble), since people write them too.',
   examples: [
     {
-      input: "Certainly! Here is a short summary:\n\nThe bridge opened in 1932.",
+      input: "Certainly! Great question! The bridge opened in 1932.",
       output: "The bridge opened in 1932.",
     },
     {
-      input: "Great question! Certainly! The bridge opened in 1932.",
-      output: "The bridge opened in 1932.",
-    },
-    {
-      input: "Here's your revised paragraph:\nThe bridge opened in 1932.",
+      input: "You're absolutely right.\n\nThe bridge opened in 1932.",
       output: "The bridge opened in 1932.",
     },
     {
@@ -138,11 +150,41 @@ export const chatOpener: Rule = {
       output: "Of course the bridge fell. Sure enough, it rained.",
     },
     {
+      input: "Can you check the bridge?\n\nCertainly. It opened in 1932.",
+      flagged: [],
+    },
+  ],
+  detect: (model: TextModel): Draft[] => leadingLines(model).openers,
+};
+
+export const chatPreamble: Rule = {
+  id: "chat-preamble",
+  name: "Chat preamble",
+  category: "chat-leftovers",
+  kind: "suggestion",
+  signal: "strong",
+  summary:
+    'The text opens with a short reply or a line such as "Here is the summary:" that introduces it.',
+  why: 'A chatbot answering a request often starts with "Sure!", "Of course." or a line such as "Here is the revised text:" before the text itself. Left at the top of a finished piece, the line talks to whoever asked, not to the reader. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. People write the same words, as in an email that answers "Can you come on Friday?" with "Sure.", so removal is only offered, and only for whole lines at the very start of the text.',
+  examples: [
+    {
+      input: "Sure! Here is a short summary:\n\nThe bridge opened in 1932.",
+      output: "The bridge opened in 1932.",
+    },
+    {
+      input: "Here's your revised paragraph:\nThe bridge opened in 1932.",
+      output: "The bridge opened in 1932.",
+    },
+    {
+      input: "Can you come on Friday?\n\nSure.",
+      flagged: [],
+    },
+    {
       input: "The bridge opened in 1932.\n\nHere is the plan:\n\n- Paint it.",
       flagged: [],
     },
   ],
-  detect: detectOpeners,
+  detect: (model: TextModel): Draft[] => leadingLines(model).preambles,
 };
 
 export const chatCloser: Rule = {
@@ -151,8 +193,8 @@ export const chatCloser: Rule = {
   category: "chat-leftovers",
   kind: "fix",
   signal: "strong",
-  summary: 'The text ends with a chatbot signing off, such as "I hope this helps!".',
-  why: 'A chatbot usually ends its answer by talking to the person who asked: "I hope this helps!", "Let me know if you have any other questions.", "Would you like me to expand on any section?". In a finished piece of writing these lines are addressed to nobody. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only whole sentences at the end of the text or of a paragraph are removed, and ordinary requests such as "Let me know if Tuesday works." are left alone.',
+  summary: 'The text ends with a chat sign-off, such as "I hope this helps!".',
+  why: 'A chatbot usually ends its answer by talking to the person who asked: "I hope this helps!", "Let me know if you have any other questions.", "Would you like me to expand on any section?". In a finished piece of writing these lines are addressed to nobody. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only whole sentences at the end of the text or of a paragraph are removed; questions such as "Is there anything else?" only as the last sentence of the text. Ordinary requests such as "Let me know if Tuesday works." are left alone.',
   examples: [
     {
       input:
@@ -173,6 +215,10 @@ export const chatCloser: Rule = {
     },
     {
       input: "Would you like me to pick you up? Feel free to reach out to Tom.",
+      flagged: [],
+    },
+    {
+      input: "Is there anything else?\n\nYes, the keys are under the mat.",
       flagged: [],
     },
   ],
@@ -217,8 +263,8 @@ export const refusal = phraseRule(
     category: "chat-leftovers",
     kind: "flag",
     signal: "strong",
-    summary: "This sentence is a chatbot refusing a request, which a reader should never see.",
-    why: "Lines such as \"I'm sorry, but I can't help with that\" are a chatbot declining a request. When one turns up in a finished text, the text around it was probably generated too and may be missing whatever the chatbot refused to write. Wikipedia's Signs of AI writing page lists refusals among the leftovers of chat output. The tool cannot know what should go in its place, so it only points it out.",
+    summary: "This sentence turns down a request in the words chat assistants use.",
+    why: "Lines such as \"I'm sorry, but I can't help with that\" are how chat assistants decline a request. In a finished text the line speaks to nobody, and the passage around it may be missing whatever was turned down. Wikipedia's Signs of AI writing page lists refusals among the leftovers of chat output. The tool cannot know what should go in its place, so it only points it out.",
     examples: [
       {
         input: "I'm sorry, but I can't provide medical advice.",
@@ -240,15 +286,31 @@ export const refusal = phraseRule(
   ],
 );
 
+// ChatGPT wraps its citation tokens in private-use characters U+E200 to U+E202.
 const CITATION =
-  /:contentReference\[oaicite:\d+\]\{index=\d+\}|\[oaicite:\d+\]|(?<![A-Za-z0-9])?(?:cite?)?(?:turn\d+(?:search|news|view)\d+?)+?(?![A-Za-z0-9])|【\d+(?::\d+)?†[^】\n]{0,80}】/g;
+  /:contentReference\[oaicite:\d+\]\{index=\d+\}|\[oaicite:\d+\]|(?<![A-Za-z0-9])\uE200?(?:cite\uE202?)?(?:turn\d+(?:search|news|view)\d+\uE202?)+\uE201?(?![A-Za-z0-9])|【\d+(?::\d+)?†[^】\n]{0,80}】/g;
 const URL_START = /^(?:https?:\/\/|www\.)/i;
 const TRACKING = /([?&])utm_source=(?:chatgpt\.com|openai)(?=[&#]|$)/gi;
 
 const CITATION_MESSAGE =
-  "This is a citation marker left over from a chatbot and means nothing to a reader.";
-const TRACKING_MESSAGE =
-  "This tracking tag was added by a chatbot and does nothing for the reader.";
+  "This citation marker only works inside a chat window and means nothing to a reader.";
+const TRACKING_MESSAGE = "This tracking tag does nothing for the reader.";
+
+/** Tracking parameters in the URL at `p`, with neighbouring ones merged into one span. */
+function trackingSpans(text: string, p: Span): Span[] {
+  const runs: Span[] = [];
+  for (const m of text.slice(p.start, p.end).matchAll(TRACKING)) {
+    const start = p.start + m.index;
+    const end = start + m[0].length;
+    const last = runs[runs.length - 1];
+    if (last && last.end === start) last.end = end;
+    else runs.push({ start, end });
+  }
+  // "?utm_source=x&a=1" keeps "?a=1"; "?utm_source=x" and "&utm_source=x" go whole.
+  return runs.map((r) =>
+    text[r.start] === "?" && text[r.end] === "&" ? { start: r.start + 1, end: r.end + 1 } : r,
+  );
+}
 
 function detectCitations(model: TextModel): Draft[] {
   const { text } = model;
@@ -266,15 +328,7 @@ function detectCitations(model: TextModel): Draft[] {
   // A protected span that begins with a URL is a URL, not code or front matter.
   for (const p of model.protected) {
     if (!URL_START.test(text.slice(p.start, p.start + 8))) continue;
-    for (const m of text.slice(p.start, p.end).matchAll(TRACKING)) {
-      let start = p.start + m.index;
-      let end = start + m[0].length;
-      // "?utm_source=x&a=1" keeps "?a=1"; "?utm_source=x" and "&utm_source=x" go whole.
-      if (m[1] === "?" && text[end] === "&") {
-        start++;
-        end++;
-      }
-      const span = { start, end };
+    for (const span of trackingSpans(text, p)) {
       drafts.push({
         span,
         message: TRACKING_MESSAGE,
@@ -291,8 +345,8 @@ export const citationArtifact: Rule = {
   category: "chat-leftovers",
   kind: "fix",
   signal: "strong",
-  summary: "This is a leftover citation marker or tracking tag from a chatbot.",
-  why: 'When text is copied out of a chatbot, the markers it uses to point at its sources often come along: ":contentReference[oaicite:0]{index=0}", "turn0search0", "【4†source】", or "utm_source=chatgpt.com" added to links. They mean nothing outside the chat window and show that the text was pasted without being read. Wikipedia\'s Signs of AI writing page lists these markers. They are removed; the link itself is kept, minus the tracking tag.',
+  summary: "This is a citation marker or tracking tag of the kind chat tools add.",
+  why: 'Text copied out of a chat tool often brings along the markers it uses to point at its sources: ":contentReference[oaicite:0]{index=0}", "turn0search0", "【4†source】", or "utm_source=chatgpt.com" added to links. They mean nothing outside the chat window, and a reader sees only clutter. Wikipedia\'s Signs of AI writing page lists these markers. They are removed; the link itself is kept, minus the tracking tag.',
   readsProtected: true,
   examples: [
     {
@@ -301,7 +355,7 @@ export const citationArtifact: Rule = {
       output: "The bridge opened in 1932. It is red.",
     },
     {
-      input: "It opened in 1932 citeturn0search0turn0news2 and is red.",
+      input: "It opened in 1932 \uE200cite\uE202turn0search0\uE202turn0news2\uE201 and is red.",
       output: "It opened in 1932 and is red.",
     },
     {

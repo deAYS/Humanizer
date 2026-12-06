@@ -40,6 +40,23 @@ describe("phraseRule", () => {
     expect(excerpts(r, "Send INSERT_NAME, not insert_name.")).toEqual(["INSERT_NAME"]);
   });
 
+  it("skips capitalized matches unless they start a sentence before a lower-case word", () => {
+    const r = rule([
+      {
+        re: /\bgarner\b/,
+        options: [{ label: "gain", replacement: "gain" }],
+        skipProperNouns: true,
+      },
+    ]);
+    expect(
+      excerpts(
+        r,
+        "Garner support. Jennifer Garner spoke. Garner, Texas. Garner Hall. We garner it.",
+      ),
+    ).toEqual(["Garner", "garner"]);
+    expect(run(r, "Garner support. We garner it.")).toBe("Gain support. We gain it.");
+  });
+
   it("rejects the sticky flag", () => {
     expect(() => rule([{ re: /x/y, remove: true }])).toThrow(/sticky/);
   });
@@ -122,14 +139,14 @@ describe("phraseRule", () => {
   it("sets capitalizeNext on one option only when that option asks for it", () => {
     const r = rule([
       {
-        re: / — /,
+        re: / \u2014 /,
         options: [
           { label: "comma", replacement: ", " },
           { label: "period", replacement: ". ", capitalizeNext: true },
         ],
       },
     ]);
-    const [finding] = analyze("one — two", [r]).findings;
+    const [finding] = analyze("one \u2014 two", [r]).findings;
     expect(finding?.options[0]?.edit.capitalizeNext).toBeUndefined();
     expect(finding?.options[1]?.edit.capitalizeNext).toBe(true);
   });

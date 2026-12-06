@@ -8,7 +8,7 @@ export const placeholder = phraseRule(
     kind: "flag",
     signal: "strong",
     summary: "This is a placeholder that was meant to be replaced with real details.",
-    why: 'Chatbots fill gaps they cannot know with placeholders: "[Your Name]", "[Insert date]", "{{company}}", "INSERT_LINK_HERE", "YYYY-MM-DD". When one is still there in the finished text, the text was sent without being read through. Wikipedia\'s Signs of AI writing page lists leftover placeholders. Only you know what goes in each one, so they are pointed out, not changed.',
+    why: 'Chatbots fill gaps they cannot know with placeholders: "[Your Name]", "[Insert date]", "{{company}}", "INSERT_LINK_HERE", "YYYY-MM-DD". When one is still there in the finished text, the reader sees a gap where a detail should be. Wikipedia\'s Signs of AI writing page lists leftover placeholders. Only you know what goes in each one, so they are pointed out, not changed.',
     examples: [
       {
         input: "Dear [Recipient Name], the meeting is on YYYY-MM-DD. Regards, [Your Name]",

@@ -4,6 +4,7 @@ import {
   aiSelfReference,
   chatCloser,
   chatOpener,
+  chatPreamble,
   citationArtifact,
   knowledgeCutoff,
   refusal,
@@ -23,6 +24,7 @@ import { aiVocabulary, copulaAvoidance } from "./vocabulary.ts";
 /** Every rule, in the order the rules index lists them. Ids are unique and kebab-case. */
 export const rules: readonly Rule[] = [
   chatOpener,
+  chatPreamble,
   chatCloser,
   aiSelfReference,
   refusal,

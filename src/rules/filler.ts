@@ -21,6 +21,10 @@ export const importantToNote = phraseRule(
         output: "The bridge opened in 1932. It is red.",
       },
       {
+        input: "It is important to note that, in 1990, it rained.",
+        output: "In 1990, it rained.",
+      },
+      {
         input: "Safety is important to note-takers. We think it is worth noting that down.",
         flagged: [],
       },
@@ -28,7 +32,7 @@ export const importantToNote = phraseRule(
   },
   [
     {
-      re: /\bIt(?:['’]s| is) (?:important|worth|crucial) (?:to note|noting|mentioning|to mention) that\b/,
+      re: /\bIt(?:['’]s| is) (?:important|worth|crucial) (?:to note|noting|mentioning|to mention) that\b,?/,
       remove: true,
       capitalizeNext: true,
       sentenceStart: true,

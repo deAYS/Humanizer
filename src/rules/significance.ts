@@ -51,6 +51,11 @@ export const inflatedSignificance = phraseRule(
 
 const ING_CLAUSE =
   /, (?:highlighting|underscoring|emphasizing|reflecting|symbolizing|showcasing|ensuring|fostering|contributing to|cultivating|encompassing)\b/gi;
+/**
+ * Signs the clause stops before the sentence does: more punctuation or a joined main clause, as
+ * in "The bridge, reflecting light, glowed." Cutting to the sentence end would take that too.
+ */
+const CLAUSE_BREAK = /[,;:\u2013\u2014]|\s(?:and|but)\s/i;
 const CLOSERS = "\"'”’)]";
 const TERMINATORS = ".!?";
 
@@ -75,7 +80,7 @@ export const superficialIng: Rule = {
   kind: "suggestion",
   signal: "strong",
   summary: ING_SUMMARY,
-  why: 'Chatbots like to end a sentence with a comma and an "-ing" phrase that comments on what was just said: "The bridge opened in 1932, highlighting the city\'s growth." The added clause usually claims a meaning or importance the sentence has not earned, and it is listed on Wikipedia\'s Signs of AI writing page as superficial analysis. Cutting the clause is offered; if it carries a real fact, rewrite it as its own sentence instead.',
+  why: 'Chatbots like to end a sentence with a comma and an "-ing" phrase that comments on what was just said: "The bridge opened in 1932, highlighting the city\'s growth." The added clause usually claims a meaning or importance the sentence has not earned, and it is listed on Wikipedia\'s Signs of AI writing page as superficial analysis. Cutting the clause is offered only when it runs to the end of the sentence with no further comma, dash, "and" or "but", so the main clause is never cut with it; if it carries a real fact, rewrite it as its own sentence instead.',
   examples: [
     {
       input: "The bridge opened in 1932, highlighting the city's rapid growth.",
@@ -86,7 +91,15 @@ export const superficialIng: Rule = {
       output: 'He said "it opened in 1932." Then he left.',
     },
     {
+      input: "It opened in 1932, highlighting growth, and closed in 1990, reflecting decline.",
+      output: "It opened in 1932, highlighting growth, and closed in 1990.",
+    },
+    {
       input: "Highlighting the risks, the report urged caution. Prices rose, as expected.",
+      flagged: [],
+    },
+    {
+      input: "The bridge, reflecting light, glowed at night.",
       flagged: [],
     },
   ],
@@ -100,7 +113,8 @@ export const superficialIng: Rule = {
       let end = s.end;
       while (end > m.index && CLOSERS.includes(text[end - 1] as string)) end--;
       while (end > m.index && TERMINATORS.includes(text[end - 1] as string)) end--;
-      if (end <= m.index + m[0].length) continue;
+      const keywordEnd = m.index + m[0].length;
+      if (end <= keywordEnd || CLAUSE_BREAK.test(text.slice(keywordEnd, end))) continue;
       const span = { start: m.index, end };
       if (!balanced(text.slice(span.start, span.end))) continue;
       drafts.push({

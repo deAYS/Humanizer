@@ -2,8 +2,13 @@ import type { PhraseOption, PhrasePattern } from "./phrase.ts";
 import { phraseRule } from "./phrase.ts";
 
 /** Words that, right before a plural "serve as", make "are" ungrammatical or wrong. */
-const NOT_BEFORE_ARE =
-  "to|I|will|would|can|could|may|might|must|shall|should|do|does|did|not|cannot|never|let|help|helps|helped|make|makes|made";
+const NOT_BEFORE_ARE = "to|I|he|she|it|that|do|does|did|not|cannot|never";
+/**
+ * Words that take a bare verb, so "serve" after them is not a present-tense plural even with a
+ * word or two between: "Let it serve as", "would also serve as".
+ */
+const BARE_VERB_BEFORE =
+  "can|could|will|would|shall|should|may|might|must|let|lets|help|helps|helped|make|makes|made";
 
 export const copulaAvoidance = phraseRule(
   {
@@ -28,6 +33,11 @@ export const copulaAvoidance = phraseRule(
           "He served as mayor. She boasts a lot. Serve as a mentor. They want to serve as a team.",
         flagged: [],
       },
+      {
+        input:
+          "Let it serve as a lesson. It would also serve as a guide. I ask that he serve as the chair.",
+        flagged: [],
+      },
     ],
   },
   [
@@ -39,7 +49,7 @@ export const copulaAvoidance = phraseRule(
     {
       // Needs a word before it, so a command such as "Serve as a mentor." is left alone.
       re: new RegExp(
-        `(?<=\\w )(?<!\\b(?:${NOT_BEFORE_ARE}) |n['’]t )\\b(?:serve|stand) as (a|an|the)\\b`,
+        `(?<=\\w )(?<!\\b(?:${NOT_BEFORE_ARE}) |n['’]t )(?<!\\b(?:${BARE_VERB_BEFORE})(?: [\\w'’]+)? )\\b(?:serve|stand) as (a|an|the)\\b`,
       ),
       message: '"Serve as" is a roundabout way to say "are".',
       options: [{ label: "are", replacement: "are $1" }],
@@ -63,10 +73,21 @@ function word(re: RegExp, shown: string, replacements: string[]): PhrasePattern 
     re,
     message: `"${shown}" is a word chatbots overuse, and a plainer word says the same.`,
     options,
+    skipProperNouns: true,
   };
 }
 
 const NOT_AFTER_ARTICLE = "(?<!\\b(?:a|an|the|this|that|our|its|their|his|her|my|your) )";
+/**
+ * "Showcase" and "showcases" are nouns as often as verbs ("glass showcases", "the annual
+ * showcase"), so they are only taken where a verb is certain: after "to", or before an object.
+ */
+function showcaseVerb(form: string): RegExp {
+  const object = "(?= (?:the|a|an|its|their|his|her|our|your|my|this|these|those|how|what)\\b)";
+  return new RegExp(
+    `${NOT_AFTER_ARTICLE}(?:(?<=\\bto )(?<!\\b(?:next|close|up) to )\\b${form}\\b|\\b${form}\\b${object})`,
+  );
+}
 const AFTER_AUXILIARY = "(?<=\\b(?:has|have|had|was|were|been|be|is|are|being) (?:\\w+ )?)";
 
 export const aiVocabulary = phraseRule(
@@ -86,7 +107,8 @@ export const aiVocabulary = phraseRule(
       {
         input:
           "The study garnered praise. It was meticulously planned and has showcased a tapestry of styles.",
-        output: "The study gained praise. It was carefully planned and has shown a mix of styles.",
+        output:
+          "The study gained praise. It was carefully planned and has displayed a mix of styles.",
       },
       {
         input: "A pivotal step: they utilized the old road.",
@@ -97,6 +119,11 @@ export const aiVocabulary = phraseRule(
           "The festival is a showcase for local bands. The tapestry of the Last Supper hangs here.",
         flagged: [],
       },
+      {
+        input:
+          "Jennifer Garner spoke. Pivotal Software was acquired. Glass showcases line the hall.",
+        flagged: [],
+      },
     ],
   },
   [
@@ -104,10 +131,11 @@ export const aiVocabulary = phraseRule(
     word(/\bdelves into\b/, "delves into", ["looks at", "examines"]),
     word(/\bdelved into\b/, "delved into", ["looked at", "examined"]),
     word(/\bdelving into\b/, "delving into", ["looking at", "examining"]),
-    word(new RegExp(`${NOT_AFTER_ARTICLE}\\bshowcase\\b`), "showcase", ["show", "display"]),
-    word(new RegExp(`${NOT_AFTER_ARTICLE}\\bshowcases\\b`), "showcases", ["shows", "displays"]),
-    word(new RegExp(`${AFTER_AUXILIARY}\\bshowcased\\b`), "showcased", ["shown", "displayed"]),
-    word(/\bshowcased\b/, "showcased", ["showed", "displayed"]),
+    word(showcaseVerb("showcase"), "showcase", ["show", "display"]),
+    word(showcaseVerb("showcases"), "showcases", ["shows", "displays"]),
+    // "Displayed" fits the past tense and the participle alike: "the showcased paintings".
+    word(new RegExp(`${AFTER_AUXILIARY}\\bshowcased\\b`), "showcased", ["displayed", "shown"]),
+    word(/\bshowcased\b/, "showcased", ["displayed"]),
     word(/\bshowcasing\b/, "showcasing", ["showing", "displaying"]),
     word(/\bgarner\b/, "garner", ["gain", "get"]),
     word(/\bgarners\b/, "garners", ["gains", "gets"]),

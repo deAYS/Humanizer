@@ -26,6 +26,11 @@ export interface PhrasePattern {
   paragraphStart?: boolean;
   /** Do not add the i flag. */
   caseSensitive?: boolean;
+  /**
+   * Skip a match that starts with a capital letter, as a name does ("Jennifer Garner",
+   * "Pivotal Software"), unless it starts a sentence and the next word is in lower case.
+   */
+  skipProperNouns?: boolean;
 }
 
 /** What may stand between a sentence start and a match that counts as starting it. */
@@ -61,13 +66,17 @@ function startsAt(text: string, from: number | undefined, offset: number): boole
   return from !== undefined && from <= offset && LEADING.test(text.slice(from, offset));
 }
 
-function accepts(model: TextModel, p: PhrasePattern, offset: number): boolean {
-  if (p.sentenceStart && !startsAt(model.text, sentenceAt(model, offset)?.start, offset)) {
-    return false;
-  }
+function accepts(model: TextModel, p: PhrasePattern, span: Span): boolean {
+  const { text } = model;
+  const offset = span.start;
+  const atSentenceStart = () => startsAt(text, sentenceAt(model, offset)?.start, offset);
+  if (p.sentenceStart && !atSentenceStart()) return false;
   if (p.paragraphStart) {
     const paragraph = model.paragraphs[indexAt(model.paragraphs, offset)];
-    if (!startsAt(model.text, paragraph?.contentStart, offset)) return false;
+    if (!startsAt(text, paragraph?.contentStart, offset)) return false;
+  }
+  if (p.skipProperNouns && /^\p{Lu}/u.test(text.slice(offset, offset + 1))) {
+    if (!atSentenceStart() || !/^ \p{Ll}/u.test(text.slice(span.end, span.end + 2))) return false;
   }
   return true;
 }
@@ -120,7 +129,7 @@ export function phraseRule(meta: Omit<Rule, "detect">, patterns: PhrasePattern[]
           continue;
         }
         const span = { start: m.index, end: m.index + m[0].length };
-        if (!accepts(model, p, span.start) || overlapsAny(taken, span)) continue;
+        if (!accepts(model, p, span) || overlapsAny(taken, span)) continue;
         insertSorted(taken, span);
         const draft: Draft = { span, message: p.message ?? meta.summary };
         if (meta.kind !== "flag") draft.options = optionsFor(model, p, span, m);
