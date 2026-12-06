@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { formatReport } from "../src/cli/format.ts";
 import { run } from "../src/cli/main.ts";
@@ -146,5 +147,18 @@ describe("formatReport", () => {
   it("says so when there are no findings", () => {
     const report = formatReport(analyze("The cat sat.", rules), "f.txt");
     expect(report).toContain("0 findings (0 fixes, 0 suggestions, 0 flags)");
+  });
+});
+
+describe("installed entry file", () => {
+  it("runs src/cli/bin.ts with --fix on standard input", () => {
+    const result = spawnSync(process.execPath, ["src/cli/bin.ts", "--fix"], {
+      cwd: new URL("..", import.meta.url),
+      input: "Great question! The plan is ready.",
+      encoding: "utf8",
+    });
+    expect(result.stderr).not.toContain("humanizer:");
+    expect(result.status).toBe(0);
+    expect(result.stdout.replace(/\r?\n$/, "")).toBe("The plan is ready.");
   });
 });
