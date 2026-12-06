@@ -73,7 +73,8 @@ function count(s: string, from: number, to: number, ch: string): number {
   return n;
 }
 
-function mergeSpans(spans: Span[]): Span[] {
+/** Sorts spans and merges the overlapping ones, so the lookups below can use them. */
+export function mergeSpans(spans: readonly Span[]): Span[] {
   const sorted = [...spans].sort((a, b) => a.start - b.start || a.end - b.end);
   const merged: Span[] = [];
   for (const span of sorted) {
