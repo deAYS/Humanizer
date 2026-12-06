@@ -1,0 +1,21 @@
+The rule data in this directory (the phrase lists, patterns, rule descriptions and examples)
+is adapted from the Wikipedia page "Wikipedia:Signs of AI writing":
+
+  https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing
+
+Authors: the Wikipedia contributors listed in the page history:
+
+  https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&action=history
+
+The page is licensed under the Creative Commons Attribution-ShareAlike 4.0 International
+licence (CC BY-SA 4.0):
+
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: the phrase lists were selected, shortened and turned into matching rules, with
+replacement options, explanations and examples written for this project. The page was read
+on 2026-12-06.
+
+This adapted rule data is likewise licensed under CC BY-SA 4.0. The rest of the project,
+including the code that runs these rules, is licensed under the MIT licence in the LICENSE
+file at the root of the repository.
