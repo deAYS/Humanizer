@@ -1,4 +1,5 @@
 import "./styles.css";
+import "./theme.ts";
 import type { ApplyResult } from "../core/index.ts";
 import type { CopyTexts } from "./prompt.ts";
 import { copyTexts } from "./prompt.ts";
@@ -21,7 +22,6 @@ import { STRINGS } from "./strings.ts";
 const LARGE_INPUT = 20_000;
 const DEBOUNCE_MS = 250;
 const COPIED_MS = 2000;
-const THEME_KEY = "humanizer-theme";
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -52,7 +52,6 @@ const ui = {
   weakNote: byId<HTMLParagraphElement>("weak-note"),
   stateClean: byId<HTMLElement>("state-clean"),
   groupsHost: byId<HTMLDivElement>("groups-host"),
-  themeToggle: byId<HTMLButtonElement>("theme-toggle"),
 };
 
 type Phase =
@@ -410,35 +409,6 @@ ui.copyPrompt.addEventListener("click", () => {
   flushPending();
   if (!isEnabled(ui.copyPrompt) || !texts) return;
   void copy(texts.prompt);
-});
-
-/* ---- Theme --------------------------------------------------------------------------- */
-
-const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-function savedTheme(): string | null {
-  try {
-    return localStorage.getItem(THEME_KEY);
-  } catch {
-    return null;
-  }
-}
-
-ui.themeToggle.hidden = false;
-ui.themeToggle.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    // Storage is off (private mode, policy): the choice lasts for this page only.
-  }
-});
-
-darkQuery.addEventListener("change", () => {
-  const saved = savedTheme();
-  if (saved === "light" || saved === "dark") return;
-  document.documentElement.dataset.theme = darkQuery.matches ? "dark" : "light";
 });
 
 /* ---- Start --------------------------------------------------------------------------- */

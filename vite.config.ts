@@ -15,6 +15,8 @@ function ruleSample(): Plugin {
 
 export default defineConfig({
   base: "/Humanizer/",
+  // The theme script is its own entry: the rule pages scripts/build-pages.ts writes load only it.
+  input: { index: "index.html", theme: "src/web/theme.ts" },
   build: { manifest: true },
   plugins: [ruleSample()],
 });

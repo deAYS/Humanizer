@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { Rule } from "../src/core/index.ts";
 import { analyze } from "../src/core/index.ts";
 import { rules } from "../src/rules/index.ts";
+import { notFoundPage, rulePage, rulesIndexPage, ruleTitle } from "../src/site/templates.ts";
 import { PROMPT_INTRO } from "../src/web/prompt.ts";
 import { escapeHtml, fillRuleMarkers, ruleSampleHtml } from "../src/web/static-html.ts";
 import { STRINGS } from "../src/web/strings.ts";
@@ -108,6 +110,54 @@ describe("the page's own copy", () => {
   });
 });
 
+const CSS_HREF = "/Humanizer/assets/index.css";
+const SCRIPT_HREF = "/Humanizer/assets/theme.js";
+
+/**
+ * A generated page's own words. Left out: the rendered examples, which are there to show the
+ * patterns, and the rule text (names, summaries, explanations), which quotes them.
+ */
+function siteText(html: string, ruleSet: readonly Rule[]): string {
+  let out = html.replace(/<div class="output">[\s\S]*?<\/div>/g, "");
+  const quoted = ruleSet.flatMap((r) => [
+    ruleTitle(r),
+    r.name,
+    r.summary,
+    ...r.why.split(/\n\s*\n/).map((p) => p.trim()),
+  ]);
+  for (const q of quoted) out = out.split(escapeHtml(q)).join("");
+  return visibleText(out);
+}
+
+function sitePages(): { name: string; text: string }[] {
+  return [
+    ...rules.map((r) => ({
+      name: r.id,
+      text: siteText(rulePage(r, CSS_HREF, SCRIPT_HREF), [r]),
+    })),
+    { name: "rules index", text: siteText(rulesIndexPage(rules, CSS_HREF, SCRIPT_HREF), rules) },
+    { name: "404", text: siteText(notFoundPage(CSS_HREF, SCRIPT_HREF), []) },
+  ];
+}
+
+describe("the generated pages' own copy", () => {
+  it("keeps the page's own words and drops the examples and rule text", () => {
+    const opener = sitePages().find((p) => p.name === "chat-opener")?.text ?? "";
+    expect(opener).toContain("Why it reads as machine-written");
+    expect(opener).toContain("Fixed automatically, and you can undo it.");
+    expect(opener).toContain("This rule adapts material from Signs of AI writing");
+    expect(opener).not.toContain("Great question");
+    const notFound = sitePages().find((p) => p.name === "404")?.text ?? "";
+    expect(notFound).toContain("Page not found");
+  });
+
+  it("passes its own checker: no strong finding on any rule page, the index or the 404 page", () => {
+    for (const { name, text } of sitePages()) {
+      expect(strongFindings(text), name).toEqual([]);
+    }
+  });
+});
+
 describe("web source files", () => {
   it("contain no em dash character; strings that need one use an escape", () => {
     const EM_DASH = String.fromCharCode(0x2014);
@@ -115,6 +165,10 @@ describe("web source files", () => {
       "index.html",
       "vite.config.ts",
       "public/favicon.svg",
+      "public/robots.txt",
+      "scripts/build-pages.ts",
+      ".github/workflows/pages.yml",
+      ...readdirSync(new URL("../src/site/", import.meta.url)).map((f) => `src/site/${f}`),
       ...readdirSync(new URL("../src/web/", import.meta.url)).map((f) => `src/web/${f}`),
     ];
     for (const file of files) {

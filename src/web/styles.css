@@ -877,6 +877,105 @@ h1 {
   color: var(--text);
 }
 
+/* ---- Rule pages, the rules index and 404 --------------------------------------------------- */
+
+/*
+ * The generated pages reuse the tool's header, "## " headings, panes and change marks, so a rule
+ * page reads as part of the same place. One column at reading width: they are documents.
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s7);
+  max-width: 72ch;
+  padding-bottom: var(--s8);
+}
+
+.page .intro {
+  padding-bottom: 0;
+}
+
+.page .lede + .weak-note {
+  margin-top: var(--s3);
+}
+
+.doc-examples > .example + .example {
+  margin-top: var(--s5);
+}
+
+.example .output {
+  min-height: 0;
+}
+
+.example .note {
+  margin-top: var(--s3);
+  color: var(--muted);
+}
+
+/* Words a flag points at in an example: the tool's dotted underline, no highlighter fill. */
+.output mark {
+  background: transparent;
+  color: inherit;
+}
+
+.output mark::before,
+.output mark::after {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.output mark::before {
+  content: " [marked: ";
+}
+
+.output mark::after {
+  content: "] ";
+}
+
+.group-note {
+  color: var(--muted);
+}
+
+.rule-list > div + div {
+  margin-top: var(--s3);
+}
+
+.rule-list dt {
+  font-weight: 700;
+}
+
+.rule-list dd {
+  color: var(--muted);
+}
+
+.page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  list-style: none;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .rule-list a,
+  .page-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+  }
+}
+
+@media (max-width: 559.98px) {
+  .page {
+    gap: var(--s6);
+    padding-bottom: var(--s7);
+  }
+}
+
 /* ---- Footer: a status line, ink across the full width ------------------------------------ */
 
 .site-footer {
