@@ -39,7 +39,7 @@ If you want a chatbot to do the rewriting, the page has a **Copy rewrite prompt*
 Node 22.18 or newer.
 
 ```sh
-npm install -g github:deAYS/Humanizer
+npm install -g https://github.com/deAYS/Humanizer/releases/latest/download/humanizer.tgz
 
 humanizer draft.md                  # list what it found
 humanizer --fix draft.md            # print the text with fixes applied
