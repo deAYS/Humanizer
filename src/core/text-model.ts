@@ -1,0 +1,284 @@
+import type { BlockKind, Paragraph, Sentence, Span, TextModel } from "./types.ts";
+
+interface Line {
+  start: number;
+  /** End of the line's text, before any "\r" or "\n". */
+  end: number;
+}
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const INLINE_CODE = /``(?:(?!``).)+``|`[^`]+`/g;
+const URL = /(?:https?:\/\/|www\.)\S+/gi;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const BLOCK_MARKER = /^[ \t]*(?:([-*+] |\d{1,9}[.)] )|(#{1,6} )|(> ))/;
+const UPPERCASE_START = /^[\p{Lu}\p{Nd}"'“‘]/u;
+const CLOSERS = "\"'”’)]}";
+
+// Compared in lower case. "no" is handled separately because "no." ends many sentences.
+const ABBREVIATIONS = new Set([
+  "mr",
+  "mrs",
+  "ms",
+  "dr",
+  "prof",
+  "sr",
+  "jr",
+  "st",
+  "vs",
+  "etc",
+  "e.g",
+  "i.e",
+  "u.s",
+  "u.k",
+  "a.m",
+  "p.m",
+  "fig",
+  "inc",
+  "ltd",
+  "co",
+]);
+
+function splitLines(text: string): Line[] {
+  const lines: Line[] = [];
+  let start = 0;
+  while (start <= text.length) {
+    const nl = text.indexOf("\n", start);
+    const rawEnd = nl === -1 ? text.length : nl;
+    const end = rawEnd > start && text[rawEnd - 1] === "\r" ? rawEnd - 1 : rawEnd;
+    lines.push({ start, end });
+    if (nl === -1) break;
+    start = nl + 1;
+  }
+  return lines;
+}
+
+function trimUrl(url: string): string {
+  let end = url.length;
+  while (end > 0) {
+    const ch = url[end - 1] as string;
+    if (".,;:!?".includes(ch)) {
+      end--;
+    } else if (ch === ")" && count(url, 0, end, ")") > count(url, 0, end, "(")) {
+      end--;
+    } else {
+      break;
+    }
+  }
+  return url.slice(0, end);
+}
+
+function count(s: string, from: number, to: number, ch: string): number {
+  let n = 0;
+  for (let i = from; i < to; i++) if (s[i] === ch) n++;
+  return n;
+}
+
+function mergeSpans(spans: Span[]): Span[] {
+  const sorted = [...spans].sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: Span[] = [];
+  for (const span of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
+    else merged.push({ ...span });
+  }
+  return merged;
+}
+
+/** Scans lines once: finds fenced code and front matter, collects the lines left for prose. */
+function scanBlocks(text: string, lines: Line[]) {
+  const protectedSpans: Span[] = [];
+  const proseLines: Line[] = [];
+  let i = 0;
+
+  const first = lines[0];
+  if (first && text.slice(first.start, first.end) === "---") {
+    for (let j = 1; j < lines.length; j++) {
+      const line = lines[j] as Line;
+      if (text.slice(line.start, line.end) === "---") {
+        protectedSpans.push({ start: 0, end: line.end });
+        i = j + 1;
+        break;
+      }
+    }
+  }
+
+  while (i < lines.length) {
+    const line = lines[i] as Line;
+    const open = FENCE.exec(text.slice(line.start, line.end))?.[1];
+    if (!open) {
+      proseLines.push(line);
+      i++;
+      continue;
+    }
+    const marker = open[0] as string;
+    let end = text.length;
+    let next = lines.length;
+    for (let j = i + 1; j < lines.length; j++) {
+      const candidate = lines[j] as Line;
+      const body = text.slice(candidate.start, candidate.end);
+      const close = FENCE.exec(body)?.[1];
+      if (close?.[0] === marker && close.length >= open.length && body.trim() === close) {
+        end = candidate.end;
+        next = j + 1;
+        break;
+      }
+    }
+    protectedSpans.push({ start: line.start, end });
+    // An empty line stands in for the block so it ends the paragraph before it.
+    proseLines.push({ start: end, end });
+    i = next;
+  }
+  return { protectedSpans, proseLines };
+}
+
+function inlineSpans(text: string, lines: Line[]): Span[] {
+  const spans: Span[] = [];
+  for (const line of lines) {
+    const body = text.slice(line.start, line.end);
+    for (const m of body.matchAll(INLINE_CODE)) {
+      spans.push({ start: line.start + m.index, end: line.start + m.index + m[0].length });
+    }
+    for (const m of body.matchAll(URL)) {
+      const url = trimUrl(m[0]);
+      spans.push({ start: line.start + m.index, end: line.start + m.index + url.length });
+    }
+    for (const m of body.matchAll(EMAIL)) {
+      spans.push({ start: line.start + m.index, end: line.start + m.index + m[0].length });
+    }
+  }
+  return spans;
+}
+
+function buildParagraphs(text: string, lines: Line[]): Paragraph[] {
+  const paragraphs: Paragraph[] = [];
+  let open: Paragraph | undefined;
+
+  const flush = () => {
+    open = undefined;
+  };
+
+  for (const line of lines) {
+    const body = text.slice(line.start, line.end);
+    if (body.trim() === "") {
+      flush();
+      continue;
+    }
+    const lead = body.length - body.trimStart().length;
+    const start = line.start + lead;
+    const end = line.start + body.trimEnd().length;
+    const marker = BLOCK_MARKER.exec(body);
+    if (marker) {
+      const kind: BlockKind = marker[1] ? "list-item" : marker[2] ? "heading" : "quote";
+      paragraphs.push({ start, end, kind, contentStart: line.start + marker[0].length });
+      flush();
+    } else if (open) {
+      open.end = end;
+    } else {
+      open = { start, end, kind: "text", contentStart: start };
+      paragraphs.push(open);
+    }
+  }
+  return paragraphs;
+}
+
+function isAbbreviation(text: string, period: number): boolean {
+  let from = period;
+  while (from > 0 && /[\p{L}.]/u.test(text[from - 1] as string)) from--;
+  const token = text.slice(from, period);
+  if (token === "No") return true;
+  if (/^\p{Lu}$/u.test(token)) return true;
+  return ABBREVIATIONS.has(token.toLowerCase());
+}
+
+function insideAny(spans: Span[], offset: number): boolean {
+  return spans.some((s) => s.start <= offset && offset < s.end);
+}
+
+function splitSentences(
+  text: string,
+  paragraph: Paragraph,
+  index: number,
+  protectedSpans: Span[],
+): Sentence[] {
+  const result: Sentence[] = [];
+  const { end } = paragraph;
+  let sentenceStart = paragraph.contentStart;
+
+  const push = (from: number, to: number) => {
+    let s = from;
+    let e = to;
+    while (s < e && /\s/.test(text[s] as string)) s++;
+    while (e > s && /\s/.test(text[e - 1] as string)) e--;
+    if (s < e) result.push({ start: s, end: e, paragraph: index });
+  };
+
+  let i = paragraph.contentStart;
+  while (i < end) {
+    const ch = text[i] as string;
+    if (!".!?".includes(ch) || insideAny(protectedSpans, i)) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < end && ".!?".includes(text[j] as string)) j++;
+    const lastTerminator = j - 1;
+    while (j < end && CLOSERS.includes(text[j] as string)) j++;
+
+    const atEnd = j >= end;
+    let k = j;
+    while (k < end && /\s/.test(text[k] as string)) k++;
+    const spaced = k > j;
+    const startsSentence = k < end && UPPERCASE_START.test(text.slice(k, k + 2));
+    const singlePeriod = lastTerminator === i && ch === ".";
+
+    if (!atEnd && spaced && startsSentence && !(singlePeriod && isAbbreviation(text, i))) {
+      push(sentenceStart, j);
+      sentenceStart = k;
+    }
+    i = j;
+  }
+  push(sentenceStart, end);
+  return result;
+}
+
+function findQuoted(text: string, paragraph: Paragraph): Span[] {
+  const spans: Span[] = [];
+  let straight = -1;
+  let curly = -1;
+  for (let i = paragraph.start; i < paragraph.end; i++) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (straight !== -1) {
+        spans.push({ start: straight, end: i + 1 });
+        straight = -1;
+      } else if (i === paragraph.start || !/[\p{L}\p{N}]/u.test(text[i - 1] as string)) {
+        // A quote glued to a letter or digit, as in 12", is not an opening mark.
+        straight = i;
+      }
+    } else if (ch === "“") {
+      curly = i;
+    } else if (ch === "”" && curly !== -1) {
+      spans.push({ start: curly, end: i + 1 });
+      curly = -1;
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+export function buildModel(text: string): TextModel {
+  const lines = splitLines(text);
+  const { protectedSpans, proseLines } = scanBlocks(text, lines);
+  const merged = mergeSpans([...protectedSpans, ...inlineSpans(text, proseLines)]);
+  const paragraphs = buildParagraphs(text, proseLines);
+  const sentences = paragraphs.flatMap((p, i) => splitSentences(text, p, i, merged));
+  const quoted = paragraphs.flatMap((p) => findQuoted(text, p));
+  return { text, protected: merged, paragraphs, sentences, quoted };
+}
+
+export function overlapsProtected(model: TextModel, span: Span): boolean {
+  return model.protected.some((p) => p.start < span.end && span.start < p.end);
+}
+
+export function sentenceAt(model: TextModel, offset: number): Sentence | undefined {
+  return model.sentences.find((s) => s.start <= offset && offset < s.end);
+}
