@@ -3,6 +3,15 @@ import { overlapsProtected } from "../core/text-model.ts";
 import type { Draft, Rule, TextModel } from "../core/types.ts";
 
 /**
+ * A run of emoji: flags, keycaps such as 1\uFE0F\u20E3, and pictographs with an optional skin tone, joined
+ * to more by zero width joiners. A pictograph that shows as text by default, such as \u00A9, \u2122 or \u2194,
+ * counts only when a variation selector asks for the emoji form. Tag characters after a
+ * pictograph make the flag of a region such as Scotland and belong to it.
+ */
+const LEADING_EMOJI =
+  /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=\uFE0F))\uFE0F?\p{Emoji_Modifier}?[\u{E0020}-\u{E007E}]*\u{E007F}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)+/u;
+
+/**
  * Bold with asterisks or underscores, inside one line. The inner text may not contain the
  * delimiter, so an unclosed one costs a scan to the next delimiter only. Underscores inside a
  * word, as in snake__case, are not bold.
@@ -52,10 +61,17 @@ export const boldOveruse: Rule = {
         .filter((b) => !isDunder(b.m, text, b.span.end))
         .filter((b) => !overlapsProtected(model, b.span));
       const first = bold[0];
+      // A label may follow a leading emoji, as in "- 🚀 **Speed:** It is fast."
+      let labelStart = p.contentStart;
+      const emoji = LEADING_EMOJI.exec(text.slice(p.contentStart, p.end));
+      if (emoji) {
+        labelStart += emoji[0].length;
+        while (text[labelStart] === " ") labelStart++;
+      }
       const label =
         p.kind === "list-item" &&
         first !== undefined &&
-        first.span.start === p.contentStart &&
+        first.span.start === labelStart &&
         (first.inner.endsWith(":") || text[first.span.end] === ":");
       const reported = bold.length >= 2 ? bold : label && first ? [first] : [];
       const where = p.kind === "list-item" ? "list item" : "paragraph";
@@ -135,14 +151,6 @@ export const titleCaseHeading: Rule = {
     return drafts;
   },
 };
-
-/**
- * A run of emoji: flags, keycaps such as 1\uFE0F\u20E3, and pictographs with an optional skin tone, joined
- * to more by zero width joiners. A pictograph that shows as text by default, such as \u00A9, \u2122 or \u2194,
- * counts only when a variation selector asks for the emoji form.
- */
-const LEADING_EMOJI =
-  /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=\uFE0F))\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)+/u;
 
 export const emojiMarker: Rule = {
   id: "emoji-marker",

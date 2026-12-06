@@ -89,6 +89,15 @@ describe("rule-of-three false positives", () => {
       ),
     ).toEqual(["speed, clarity, and trust", "simple, fast and cheap"]);
   });
+
+  it("lets the last item run longer than the middle one", () => {
+    expect(
+      excerpts(
+        "rule-of-three",
+        "The culture is built on trust, clarity, and consistent feedback. The plan is simple, fast and cheap.",
+      ),
+    ).toEqual(["trust, clarity, and consistent feedback", "simple, fast and cheap"]);
+  });
 });
 
 describe("vocabulary-cluster", () => {
@@ -228,5 +237,30 @@ describe("emoji-marker", () => {
 
   it("leaves symbols that show as text by default alone", () => {
     expect(excerpts("emoji-marker", "- ↔ Swap\n- © 2026 Acme\n- ™ Mark\n- 1. Step")).toEqual([]);
+  });
+
+  it("removes a subdivision flag whole, tag characters and space included", () => {
+    const scotland = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
+    const wales = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}";
+    expect(acceptingAll("emoji-marker", `- ${scotland} Glasgow\n- ${wales} Cardiff`)).toBe(
+      "- Glasgow\n- Cardiff",
+    );
+  });
+});
+
+describe("emoji and bold labels together", () => {
+  const list = "- 🚀 **Set clear goals:** Define success.\n- ✅ **Track progress:** Check weekly.";
+
+  it("finds a bold label after a leading emoji", () => {
+    expect(excerpts("bold-overuse", list)).toEqual(["**Set clear goals:**", "**Track progress:**"]);
+  });
+
+  it("removes the emoji and the bold in one run, leaving nothing to find", () => {
+    const analysis = analyze(list, rules);
+    const out = apply(analysis, acceptAll(analysis)).text;
+    expect(out).toBe("- Set clear goals: Define success.\n- Track progress: Check weekly.");
+    const again = analyze(out, rules).findings.map((f) => f.ruleId);
+    expect(again).not.toContain("bold-overuse");
+    expect(again).not.toContain("emoji-marker");
   });
 });

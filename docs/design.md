@@ -66,7 +66,7 @@ Accept, Ignore and Revert only change the chosen set. The engine does not run ag
 
 Invariants with tests:
 
-- applying the default edits to their own output finds no further fixes (openers are removed in a loop, so "Great question! Certainly! Here is" loses both in one run)
+- applying the default edits to their own output finds no further fixes (openers are removed in a loop, so "Great question! You're absolutely right. Here is" loses both in one run)
 - protected spans come out byte for byte identical
 - text with no findings comes out unchanged
 

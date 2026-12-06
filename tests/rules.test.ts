@@ -43,11 +43,11 @@ describe("rule set", () => {
 
   it("removes stacked openers and closers by default, leaving no further fixes", () => {
     const text =
-      "Great question! Certainly! Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps! Let me know if you have any other questions.";
+      "Great question! You're absolutely right. Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps! Would you like me to make it shorter?";
     const analysis = analyze(text, rules);
     const out = apply(analysis, defaultChoices(analysis)).text;
-    // "Here is the summary:" is only a suggestion, so the default keeps it.
-    expect(out).toBe("Here is the summary:\n\nThe bridge opened in 1932.");
+    // "Here is the summary:" and "I hope this helps!" are only suggestions, so the default keeps them.
+    expect(out).toBe("Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps!");
     expect(analyze(out, rules).findings.filter((f) => f.kind === "fix")).toEqual([]);
     expect(apply(analysis, acceptAll(analysis)).text).toBe("The bridge opened in 1932.");
   });
@@ -86,7 +86,7 @@ describe("review probes", () => {
   });
 
   it("keeps answers, questions and offers in human dialogue", () => {
-    const chat = [byId("chat-opener"), byId("chat-preamble"), byId("chat-closer")];
+    const chat = ["chat-opener", "chat-preamble", "chat-closer", "chat-sign-off"].map(byId);
     for (const text of [
       "Can you come on Friday?\n\nSure.",
       "Will you forgive him?\n\nOf course.\n\nShe hugged him.",
@@ -100,20 +100,134 @@ describe("review probes", () => {
   });
 
   it("only suggests removing short answers and Here lines at the start of the text", () => {
-    const text = "Certainly! Sure. Here is the plan:\n\nThe bridge opened in 1932.";
+    const text = "Great question! Sure. Here is the plan:\n\nThe bridge opened in 1932.";
     const analysis = analyze(text, rules);
     expect(analysis.findings.map((f) => [f.ruleId, f.kind, f.excerpt])).toEqual([
-      ["chat-opener", "fix", "Certainly!"],
+      ["chat-opener", "fix", "Great question!"],
       ["chat-preamble", "suggestion", "Sure."],
       ["chat-preamble", "suggestion", "Here is the plan:"],
     ]);
     expect(byDefault(text)).toBe("Sure. Here is the plan:\n\nThe bridge opened in 1932.");
   });
 
-  it("removes Is there anything else only as the last sentence of the text", () => {
-    expect(byDefault("The bridge opened in 1932. Is there anything else I can help with?")).toBe(
-      "The bridge opened in 1932.",
+  it("only suggests removing Certainly at the start of the text", () => {
+    const text = "Certainly! I'll be there at six.";
+    expect(byDefault(text)).toBe(text);
+    const found = analyze(text, rules).findings.map((f) => [f.ruleId, f.kind, f.excerpt]);
+    expect(found).toEqual([["chat-preamble", "suggestion", "Certainly!"]]);
+    expect(acceptingAll(text, "chat-preamble")).toBe("I'll be there at six.");
+  });
+
+  it("only suggests removing Is there anything else, and only as the last sentence", () => {
+    for (const text of [
+      "The bridge opened in 1932. Is there anything else I can help with?",
+      "Bring bread. Is there anything else?",
+    ]) {
+      expect(byDefault(text), text).toBe(text);
+    }
+    expect(acceptingAll("Bring bread. Is there anything else?", "chat-sign-off")).toBe(
+      "Bring bread.",
     );
+    const all = analyze("Bring bread. Is there anything else?", rules);
+    expect(apply(all, acceptAll(all)).text).toBe("Bring bread.");
+  });
+
+  it("only suggests courtesy sign-offs, and only in the run at the very end", () => {
+    const kept = "Let me know if you have any other questions.\n\nThe rent is due Monday.";
+    expect(byDefault(kept)).toBe(kept);
+    expect(analyze(kept, rules).findings).toEqual([]);
+
+    const text = "Here you go.\n\nI hope this helps! Let me know if you have any other questions.";
+    expect(byDefault(text)).toBe(text);
+    const analysis = analyze(text, rules);
+    expect(analysis.findings.map((f) => [f.ruleId, f.kind])).toEqual([
+      ["chat-sign-off", "suggestion"],
+      ["chat-sign-off", "suggestion"],
+    ]);
+    expect(apply(analysis, acceptAll(analysis)).text).toBe("Here you go.");
+  });
+
+  it("keeps Happy writing and offers that are not in the run at the end", () => {
+    for (const text of [
+      "Happy writing! The class starts at nine.",
+      "Would you like me to make it shorter?\n\nThe bridge opened in 1932.",
+      "Done.\n\nWould you like me to make it shorter?\n\n- a list item",
+    ]) {
+      expect(byDefault(text), text).toBe(text);
+    }
+    expect(byDefault("Done. Happy coding!")).toBe("Done.");
+  });
+
+  it("keeps an offer whose pronoun object goes on to someone else", () => {
+    const text = "I can do it. Would you like me to explain it to Sam?";
+    expect(byDefault(text)).toBe(text);
+    expect(byDefault("I can do it. Would you like me to explain it in more detail?")).toBe(
+      "I can do it.",
+    );
+    for (const tail of ["", " further", " for you", " a bit more", " more clearly"]) {
+      expect(byDefault(`Done. Would you like me to expand on this${tail}?`), tail).toBe("Done.");
+    }
+  });
+
+  it("leaves indented code unchanged when everything is accepted", () => {
+    for (const text of [
+      "Run this:\n\n    As an AI language model, I cannot run code.",
+      "Text.\n\n    I hope this helps!",
+    ]) {
+      const analysis = analyze(text, rules);
+      expect(apply(analysis, acceptAll(analysis)).text, text).toBe(text);
+    }
+  });
+
+  it("offers the dash replacement that reads correctly first", () => {
+    const cases: [string, string][] = [
+      [
+        `Every team is different ${EM_DASH} what works for one may not work for another.`,
+        "Every team is different. What works for one may not work for another.",
+      ],
+      [`The bridge is old ${EM_DASH} it opened in 1932.`, "The bridge is old. It opened in 1932."],
+      [
+        `The plan has one flaw ${EM_DASH} the budget does not cover repairs.`,
+        "The plan has one flaw. The budget does not cover repairs.",
+      ],
+      [`The bridge has one flaw ${EM_DASH} rust.`, "The bridge has one flaw: rust."],
+      [`It needs one thing ${EM_DASH} a good map.`, "It needs one thing: a good map."],
+      [`It is old ${EM_DASH} and still sound.`, "It is old, and still sound."],
+      [`It is old${EM_DASH}but sound.`, "It is old, but sound."],
+      [`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, "The bridge, now closed, was red."],
+      [`The bridge${EM_DASH}now closed${EM_DASH}was red.`, "The bridge, now closed, was red."],
+    ];
+    for (const [text, expected] of cases) {
+      expect(acceptingAll(text, "em-dash"), text).toBe(expected);
+    }
+    const pair = analyze(`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, [byId("em-dash")]);
+    const parens = pair.findings.map((f) => ({ findingId: f.id, optionIndex: 1 }));
+    expect(apply(pair, parens).text).toBe("The bridge (now closed) was red.");
+  });
+
+  it("does not cut a trailing -ing clause joined to a main clause by a conjunction", () => {
+    for (const text of [
+      "The mill opened in 1932, highlighting growth so the city built a second one.",
+      "The mill opened in 1932, highlighting growth yet nobody came.",
+      "The mill opened in 1932, highlighting growth because the town was rich.",
+      "The mill opened in 1932, reflecting a trend which the city welcomed.",
+    ]) {
+      expect(analyze(text, [byId("superficial-ing")]).findings, text).toEqual([]);
+    }
+    expect(
+      acceptingAll("The mill opened in 1932, reflecting demand or a trend.", "superficial-ing"),
+    ).toBe("The mill opened in 1932.");
+  });
+
+  it("keeps mixed-case words as they are when accepting a removal", () => {
+    const cases: [string, string][] = [
+      ["Additionally, eBay grew.", "eBay grew."],
+      ["Additionally, iPhone sales rose.", "iPhone sales rose."],
+    ];
+    for (const [text, expected] of cases) {
+      const analysis = analyze(text, rules);
+      expect(apply(analysis, acceptAll(analysis)).text, text).toBe(expected);
+    }
   });
 
   it("keeps a closing line that goes on to a real subject", () => {

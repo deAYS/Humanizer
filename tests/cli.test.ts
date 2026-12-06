@@ -20,7 +20,7 @@ function harness(files: Record<string, string> = {}, stdin = "") {
   return { io, out: () => out.join(""), err: () => err.join("") };
 }
 
-const DIRTY = "Certainly! The plan serves as a guide.";
+const DIRTY = "Great question! The plan serves as a guide.";
 
 describe("run", () => {
   it("lists findings for a file", async () => {
@@ -40,7 +40,7 @@ describe("run", () => {
   it("--fix prints fixed text on stdout and the report on stderr", async () => {
     const h = harness({ "a.md": DIRTY });
     expect(await run(["--fix", "a.md"], h.io)).toBe(0);
-    expect(h.out()).not.toContain("Certainly");
+    expect(h.out()).not.toContain("Great question");
     expect(h.out()).not.toMatch(/findings? \(/);
     expect(h.err()).toMatch(/findings? \(/);
   });

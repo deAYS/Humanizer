@@ -55,7 +55,7 @@ const ING_CLAUSE =
  * Signs the clause stops before the sentence does: more punctuation or a joined main clause, as
  * in "The bridge, reflecting light, glowed." Cutting to the sentence end would take that too.
  */
-const CLAUSE_BREAK = /[,;:\u2013\u2014]|\s(?:and|but)\s/i;
+const CLAUSE_BREAK = /[,;:\u2013\u2014]|\s(?:and|but|so|yet|then|because|which|who)\s/i;
 const CLOSERS = "\"'”’)]";
 const TERMINATORS = ".!?";
 
@@ -80,7 +80,7 @@ export const superficialIng: Rule = {
   kind: "suggestion",
   signal: "strong",
   summary: ING_SUMMARY,
-  why: 'Chatbots like to end a sentence with a comma and an "-ing" phrase that comments on what was just said: "The bridge opened in 1932, highlighting the city\'s growth." The added clause usually claims a meaning or importance the sentence has not earned, and it is listed on Wikipedia\'s Signs of AI writing page as superficial analysis. Cutting the clause is offered only when it runs to the end of the sentence with no further comma, dash, "and" or "but", so the main clause is never cut with it; if it carries a real fact, rewrite it as its own sentence instead.',
+  why: 'Chatbots like to end a sentence with a comma and an "-ing" phrase that comments on what was just said: "The bridge opened in 1932, highlighting the city\'s growth." The added clause usually claims a meaning or importance the sentence has not earned, and it is listed on Wikipedia\'s Signs of AI writing page as superficial analysis. Cutting the clause is offered only when it runs to the end of the sentence with no further comma, dash or joining word such as "and", "but", "so" or "because", so the main clause is never cut with it; if it carries a real fact, rewrite it as its own sentence instead.',
   examples: [
     {
       input: "The bridge opened in 1932, highlighting the city's rapid growth.",

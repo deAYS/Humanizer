@@ -114,15 +114,19 @@ function triples(model: TextModel): Span[] {
       // A comma before the first item means the list has more than three.
       if (first.length === before.length && commaBefore(text, s.start, start)) continue;
 
+      // The last item starts as long as the middle one and may run longer, as in "trust,
+      // clarity, and consistent feedback", up to the first length the sentence can end after.
       const after = wordsAfter(text, comma + m[0].length, s.end, MAX_ITEM_WORDS);
-      let lastCount = Math.min(size, after.length);
-      while (lastCount < after.length && ARTICLE.test((after[lastCount - 1] as Word).text)) {
-        lastCount++;
+      let last: Word | undefined;
+      for (let n = Math.max(1, Math.min(size, after.length)); n <= after.length; n++) {
+        const word = after[n - 1] as Word;
+        if (ARTICLE.test(word.text)) continue;
+        if (AFTER_LAST.test(text.slice(word.end, s.end))) {
+          last = word;
+          break;
+        }
       }
-      const last = after[lastCount - 1];
       if (!last) continue;
-
-      if (!AFTER_LAST.test(text.slice(last.end, s.end))) continue;
 
       const span = { start, end: last.end };
       if (overlapsProtected(model, span) || overlapsAny(idioms, span)) continue;

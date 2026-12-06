@@ -20,9 +20,9 @@ function removal(model: TextModel, s: Sentence, message: string): Draft {
 
 /** Openers a person does not write to begin a piece of their own; removed by default. */
 const OPENER =
-  /^(?:certainly|great question|good question|excellent question|what a great question|you['’]re absolutely right)[!.]*$/i;
+  /^(?:great question|good question|excellent question|what a great question|you['’]re absolutely right)[!.]*$/i;
 /** Short answers a person also writes, as in a reply to "Can you come?"; only suggested. */
-const SHORT_ANSWER = /^(?:sure|of course|absolutely)[!.]*$/i;
+const SHORT_ANSWER = /^(?:certainly|sure|of course|absolutely)[!.]*$/i;
 const OPENER_WORDS =
   "(?:certainly|of course|absolutely|sure|great question|good question|what a great question|excellent question|you['’]re absolutely right)";
 const OPENER_HERE = new RegExp(
@@ -81,59 +81,71 @@ function leadingLines(model: TextModel): Leading {
 
 /**
  * An offer to work on the reply itself: a verb plus an object that points back at the text.
- * "Explain the rules to Sam" has no such object, so it is a plain question and is kept.
+ * "Explain the rules to Sam" has no such object, so it is a plain question and is kept. After
+ * "it", "this" or "that" only a few words that still point at the reply may follow, so
+ * "explain it to Sam" is kept too.
  */
-const OFFER_OBJECT =
-  "(?:it|this|that|the (?:text|draft|essay|email|post|article|answer|list|summary)|a (?:shorter|longer) version|more examples|more details?|any changes|anything else)\\b";
+const PRONOUN_TAIL = "(?: (?:further|in more detail|for you|a bit more|more clearly))?";
+const OFFER_NOUN =
+  "(?:the (?:text|draft|essay|email|post|article|answer|list|summary)|a (?:shorter|longer) version|more examples|more details?|any changes|anything else)\\b[^.!?\\n]{0,150}";
+const OFFER_VERB =
+  "(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|reformat|clarify|explain)(?: (?:on|upon))?";
 const OFFER =
-  `(?:(?:expand|elaborate|adjust|revise|rewrite|rephrase|modify|tweak|refine|tailor|shorten|condense|simplify|summari[sz]e|reformat|clarify|explain)(?: (?:on|upon))? ${OFFER_OBJECT}` +
-  "|make (?:it|this|that) (?:shorter|longer|simpler|clearer|more \\w+|less \\w+)\\b" +
-  "|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions)\\b)";
+  `(?:${OFFER_VERB} (?:(?:it|this|that)${PRONOUN_TAIL}|${OFFER_NOUN})` +
+  `|make (?:it|this|that) (?:shorter|longer|simpler|clearer|more \\w+|less \\w+)${PRONOUN_TAIL}` +
+  "|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions)\\b[^.!?\\n]{0,150})";
 
-/** Closers removed at the end of any paragraph. */
+/** Offers to rework the reply, and "Happy writing!"; removed by default. */
 const CLOSERS = [
-  /^(?:I )?hope (?:this|that) helps(?: you)?[.!]*$/i,
-  /^let me know if you have any (?:other|more|further) questions[.!]*$/i,
+  new RegExp(`^would you like me to ${OFFER}\\?$`, "i"),
+  new RegExp(`^let me know if you(?:['\u2019]d| would) like me to ${OFFER}[.!]*$`, "i"),
   /^let me know if you(?:['\u2019]d| would) like (?:any (?:other |further |more )?(?:changes|adjustments|edits|revisions|tweaks)\b|(?:a|an) (?:\w+ )?(?:version|draft)\b|more (?:details?|information|examples)\b)[^.!?\n]{0,120}[.!]*$/i,
-  /^feel free to (?:ask|reach out|let me know)(?: me| to me)?(?: if\b[^.!?\n]{0,120}| with (?:any )?(?:other |more |further )?questions\b[^.!?\n]{0,60}| for (?:more|further|clarification|help|assistance)\b[^.!?\n]{0,60})?[.!]*$/i,
   /^happy (?:writing|coding)!+$/i,
 ];
-/** Closers removed only among the last sentences of the text, since people ask these too. */
-const FINAL_CLOSERS = [
-  new RegExp(`^would you like me to ${OFFER}[^.!?\\n]{0,150}\\?$`, "i"),
-  new RegExp(
-    `^let me know if you(?:['\u2019]d| would) like me to ${OFFER}[^.!?\\n]{0,120}[.!]*$`,
-    "i",
-  ),
+/** Courtesy sign-offs that people also write to each other; removal is only suggested. */
+const SIGN_OFFS = [
+  /^(?:I )?hope (?:this|that) helps(?: you)?[.!]*$/i,
+  /^let me know if you have any (?:other|more|further) questions[.!]*$/i,
+  /^feel free to (?:ask|reach out|let me know)(?: me| to me)?(?: if\b[^.!?\n]{0,120}| with (?:any )?(?:other |more |further )?questions\b[^.!?\n]{0,60}| for (?:more|further|clarification|help|assistance)\b[^.!?\n]{0,60})?[.!]*$/i,
   /^is there anything else(?: I can (?:help(?: you)? with|do for you)| you(?:['\u2019]d| would) like to know)?\?$/i,
 ];
 
 const CLOSER_MESSAGE =
   "Readers notice this sign-off; it belongs to a chat, not to the finished text.";
+const SIGN_OFF_MESSAGE =
+  "This closing line talks to whoever asked, not to the reader; remove it unless it belongs in the text.";
 
-function detectClosers(model: TextModel): Draft[] {
+interface Trailing {
+  closers: Draft[];
+  signOffs: Draft[];
+}
+
+/**
+ * The chat-style lines at the very end of the text. The walk goes back through consecutive
+ * sentences of either kind, across the paragraphs they fill, and stops at the first sentence of
+ * real text, so a line such as "Let me know if you have any other questions." followed by more
+ * text is never taken.
+ */
+function trailingLines(model: TextModel): Trailing {
   const { text } = model;
-  const groups = byParagraph(model);
-  const drafts: Draft[] = [];
-  // Stays true while everything after the current sentence is being removed.
-  let atTextEnd = true;
-  for (let pi = model.paragraphs.length - 1; pi >= 0; pi--) {
-    const sentences = groups[pi] ?? [];
-    if (model.paragraphs[pi]?.kind !== "text") {
-      atTextEnd = false;
-      continue;
+  const found: Trailing = { closers: [], signOffs: [] };
+  // Everything after the walk's position is whitespace or a sentence already taken.
+  let after = text.length;
+  for (let i = model.sentences.length - 1; i >= 0; i--) {
+    const s = model.sentences[i] as Sentence;
+    if (model.paragraphs[s.paragraph]?.kind !== "text") break;
+    if (text.slice(s.end, after).trim() !== "") break;
+    const body = text.slice(s.start, s.end);
+    if (CLOSERS.some((re) => re.test(body))) {
+      found.closers.unshift(removal(model, s, CLOSER_MESSAGE));
+    } else if (SIGN_OFFS.some((re) => re.test(body))) {
+      found.signOffs.unshift(removal(model, s, SIGN_OFF_MESSAGE));
+    } else {
+      break;
     }
-    let i = sentences.length - 1;
-    for (; i >= 0; i--) {
-      const s = sentences[i] as Sentence;
-      const body = text.slice(s.start, s.end);
-      const final = atTextEnd && FINAL_CLOSERS.some((re) => re.test(body));
-      if (!final && !CLOSERS.some((re) => re.test(body))) break;
-      drafts.push(removal(model, s, CLOSER_MESSAGE));
-    }
-    if (i >= 0) atTextEnd = false;
+    after = s.start;
   }
-  return drafts.sort((a, b) => a.span.start - b.span.start);
+  return found;
 }
 
 export const chatOpener: Rule = {
@@ -142,11 +154,11 @@ export const chatOpener: Rule = {
   category: "chat-leftovers",
   kind: "fix",
   signal: "strong",
-  summary: 'The text opens with a line that answers a chat request, such as "Certainly!".',
-  why: 'Chatbots often begin by answering the person who asked, with "Certainly!", "Great question!" or "You\'re absolutely right." Those lines belong to the conversation, not to the piece of writing, and a reader who meets one at the top of a finished text is left wondering who is being answered. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only these whole sentences at the very start of the text are removed, so "Of course the bridge fell." and a "Certainly." that answers a question later on stay as they are. Short answers such as "Sure." and lines such as "Here is the summary:" are only suggested (see chat-preamble), since people write them too.',
+  summary: 'The text opens with a line that answers a chat request, such as "Great question!".',
+  why: 'Chatbots often begin by answering the person who asked, with "Great question!" or "You\'re absolutely right." Those lines belong to the conversation, not to the piece of writing, and a reader who meets one at the top of a finished text is left wondering who is being answered. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only these whole sentences at the very start of the text are removed, so "Of course the bridge fell." and a "Great question!" said later on stay as they are. Short answers such as "Certainly." or "Sure." and lines such as "Here is the summary:" are only suggested (see chat-preamble), since people write them too.',
   examples: [
     {
-      input: "Certainly! Great question! The bridge opened in 1932.",
+      input: "Great question! You're absolutely right. The bridge opened in 1932.",
       output: "The bridge opened in 1932.",
     },
     {
@@ -158,7 +170,7 @@ export const chatOpener: Rule = {
       output: "Of course the bridge fell. Sure enough, it rained.",
     },
     {
-      input: "Can you check the bridge?\n\nCertainly. It opened in 1932.",
+      input: "Can you check the bridge?\n\nGreat question! It opened in 1932.",
       flagged: [],
     },
   ],
@@ -173,14 +185,14 @@ export const chatPreamble: Rule = {
   signal: "strong",
   summary:
     'The text opens with a short reply or a line such as "Here is the summary:" that introduces it.',
-  why: 'A chatbot answering a request often starts with "Sure!", "Of course." or a line such as "Here is the revised text:" before the text itself. Left at the top of a finished piece, the line talks to whoever asked, not to the reader. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. People write the same words, as in an email that answers "Can you come on Friday?" with "Sure.", so removal is only offered, and only for whole lines at the very start of the text.',
+  why: 'A chatbot answering a request often starts with "Certainly!", "Sure!", "Of course." or a line such as "Here is the revised text:" before the text itself. Left at the top of a finished piece, the line talks to whoever asked, not to the reader. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. People write the same words, as in an email that answers "Can you come on Friday?" with "Sure.", so removal is only offered, and only for whole lines at the very start of the text.',
   examples: [
     {
       input: "Sure! Here is a short summary:\n\nThe bridge opened in 1932.",
       output: "The bridge opened in 1932.",
     },
     {
-      input: "Here's your revised paragraph:\nThe bridge opened in 1932.",
+      input: "Certainly! Here's your revised paragraph:\nThe bridge opened in 1932.",
       output: "The bridge opened in 1932.",
     },
     {
@@ -201,21 +213,17 @@ export const chatCloser: Rule = {
   category: "chat-leftovers",
   kind: "fix",
   signal: "strong",
-  summary: 'The text ends with a chat sign-off, such as "I hope this helps!".',
-  why: 'A chatbot usually ends its answer by talking to the person who asked: "I hope this helps!", "Let me know if you have any other questions.", "Would you like me to expand on any section?". In a finished piece of writing these lines are addressed to nobody. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. Only whole sentences at the end of the text or of a paragraph are removed; questions such as "Is there anything else?" only as the last sentence of the text. Ordinary requests such as "Let me know if Tuesday works." are left alone.',
+  summary:
+    'The text ends with an offer to rework it, such as "Would you like me to expand on this?".',
+  why: 'A chatbot often ends its answer by offering to change what it just wrote: "Would you like me to make it shorter?", "Let me know if you\'d like any changes." In a finished piece of writing the offer is addressed to nobody, and the text it offers to change is the text itself. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. Only whole sentences in the run of such lines at the very end of the text are removed, and only offers whose object points back at the text, so "Would you like me to explain the rules to Sam?" and "Let me know if Tuesday works." stay. Courtesy lines such as "I hope this helps!" are only suggested (see chat-sign-off), since people write them too.',
   examples: [
     {
-      input:
-        "The bridge opened in 1932. I hope this helps! Let me know if you have any other questions.",
+      input: "The bridge opened in 1932. Would you like me to make it shorter? Happy writing!",
       output: "The bridge opened in 1932.",
     },
     {
-      input: "The bridge opened in 1932.\n\nWould you like me to expand on this?",
+      input: "The bridge opened in 1932.\n\nWould you like me to explain it in more detail?",
       output: "The bridge opened in 1932.",
-    },
-    {
-      input: "Feel free to reach out if anything is unclear. Happy writing!",
-      output: "",
     },
     {
       input: "The meeting is at noon. Let me know if Tuesday works.",
@@ -226,19 +234,49 @@ export const chatCloser: Rule = {
       flagged: [],
     },
     {
-      input: "Let me know if you'd like me to explain it to your mother.\n\nSee you Friday.",
+      input: "Would you like me to explain it to Sam?",
       flagged: [],
     },
     {
-      input: "Would you like me to pick you up? Feel free to reach out to Tom.",
+      input: "Let me know if you'd like me to expand on this.\n\nSee you Friday.",
+      flagged: [],
+    },
+  ],
+  detect: (model: TextModel): Draft[] => trailingLines(model).closers,
+};
+
+export const chatSignOff: Rule = {
+  id: "chat-sign-off",
+  name: "Chat sign-off",
+  category: "chat-leftovers",
+  kind: "suggestion",
+  signal: "strong",
+  summary: 'The text ends with a courtesy line such as "I hope this helps!".',
+  why: 'A chatbot usually ends its answer by talking to the person who asked: "I hope this helps!", "Let me know if you have any other questions.", "Feel free to reach out." In a finished piece of writing these lines are addressed to nobody. Wikipedia\'s Signs of AI writing page lists them as collaborative communication left in by mistake. People end their own emails the same way, so removal is only offered, and only for whole sentences in the run of such lines at the very end of the text. The same line followed by more text, and ordinary requests such as "Let me know if Tuesday works.", are left alone.',
+  examples: [
+    {
+      input:
+        "The bridge opened in 1932. I hope this helps! Let me know if you have any other questions.",
+      output: "The bridge opened in 1932.",
+    },
+    {
+      input: "Bring bread. Is there anything else?",
+      output: "Bring bread.",
+    },
+    {
+      input: "Let me know if you have any other questions.\n\nThe rent is due Monday.",
       flagged: [],
     },
     {
       input: "Is there anything else?\n\nYes, the keys are under the mat.",
       flagged: [],
     },
+    {
+      input: "Would you like me to pick you up? Feel free to reach out to Tom.",
+      flagged: [],
+    },
   ],
-  detect: detectClosers,
+  detect: (model: TextModel): Draft[] => trailingLines(model).signOffs,
 };
 
 export const aiSelfReference = phraseRule(
