@@ -73,6 +73,26 @@ function showcaseVerb(form: string): RegExp {
 }
 const AFTER_AUXILIARY = "(?<=\\b(?:has|have|had|was|were|been|be|is|are|being) (?:\\w+ )?)";
 
+/**
+ * The words ai-vocabulary offers replacements for, each with a pattern that recognises any form
+ * of it in that rule's excerpts. vocabulary-cluster counts these words without reporting them.
+ */
+export const AI_VOCABULARY_WORDS: readonly { word: string; forms: RegExp }[] = [
+  { word: "delve", forms: /\bdelv(?:e|es|ed|ing)\b/i },
+  { word: "showcase", forms: /\bshowcas(?:e|es|ed|ing)\b/i },
+  { word: "garner", forms: /\bgarner(?:s|ed|ing)?\b/i },
+  { word: "meticulous", forms: /\bmeticulous(?:ly)?\b/i },
+  { word: "tapestry", forms: /\btapestry\b/i },
+  { word: "utilize", forms: /\butili[sz](?:e|es|ed|ing)\b/i },
+  { word: "bolstered", forms: /\bbolstered\b/i },
+  { word: "pivotal", forms: /\bpivotal\b/i },
+];
+
+/** The word from AI_VOCABULARY_WORDS that an ai-vocabulary excerpt is a form of. */
+export function aiVocabularyWord(excerpt: string): string | undefined {
+  return AI_VOCABULARY_WORDS.find((w) => w.forms.test(excerpt))?.word;
+}
+
 export const aiVocabulary = phraseRule(
   {
     id: "ai-vocabulary",
