@@ -1003,20 +1003,12 @@ h1 {
   min-height: var(--target);
 }
 
-.footer-row li + li::before {
+/* The separator ends each item but the last and stays glued to it, so a wrapped line always
+   starts with an item's text, at any width. */
+.footer-row li:not(:last-child)::after {
   content: "|" / "";
-  margin-right: 1ch;
-}
-
-/* Narrow: items wrap, and a wrapped line must not start with a separator, so drop them. */
-@media (max-width: 40rem) {
-  .footer-row {
-    column-gap: 3ch;
-  }
-
-  .footer-row li + li::before {
-    content: none;
-  }
+  margin-left: 1ch;
+  white-space: nowrap;
 }
 
 .footer-row [href] {

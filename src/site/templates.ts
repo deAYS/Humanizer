@@ -188,8 +188,11 @@ function marked(text: string, spans: readonly Span[]): string {
 
 type Shown = "changed" | "marked" | "plain";
 
-const LEGEND_CHANGED =
-  "Struck through: removed. Underlined: added. This is the text after you accept the suggestion.";
+const LEGEND_CHANGED: Record<"fix" | "suggestion", string> = {
+  fix: "Struck through: removed. Underlined: added. Humanizer makes this change on its own, and you can undo it.",
+  suggestion:
+    "Struck through: removed. Underlined: added. This is the text after you accept the suggestion.",
+};
 const LEGEND_MARKED = "Underlined: what Humanizer marks for you to review.";
 
 /** The Source paragraph shared by the rule pages and the rules index. */
@@ -258,7 +261,7 @@ export function rulePage(rule: Rule, cssHref: string, scriptHref: string): strin
   const shown = rule.examples.map((ex, i) => exampleHtml(rule, ex, i + 1));
   const examples = shown.map((x) => x.html).join("\n            ");
   const legendText = shown.some((x) => x.how === "changed")
-    ? LEGEND_CHANGED
+    ? LEGEND_CHANGED[rule.kind === "fix" ? "fix" : "suggestion"]
     : shown.some((x) => x.how === "marked")
       ? LEGEND_MARKED
       : "";
@@ -274,7 +277,12 @@ export function rulePage(rule: Rule, cssHref: string, scriptHref: string): strin
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Humanizer", item: SITE_URL },
-        { "@type": "ListItem", position: 2, name: "Rules", item: `${ORIGIN}${RULES}` },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Rules",
+          item: `${ORIGIN}${RULES}`,
+        },
         { "@type": "ListItem", position: 3, name: rule.name, item: url },
       ],
     },

@@ -86,7 +86,10 @@ function themeSnippet(html: string): string {
 }
 
 const pages = () => [
-  ...rules.map((r) => ({ path: `/Humanizer/rules/${r.id}/`, html: rulePage(r, CSS, SCRIPT) })),
+  ...rules.map((r) => ({
+    path: `/Humanizer/rules/${r.id}/`,
+    html: rulePage(r, CSS, SCRIPT),
+  })),
   { path: "/Humanizer/rules/", html: rulesIndexPage(rules, CSS, SCRIPT) },
   { path: "/Humanizer/404.html", html: notFoundPage(CSS, SCRIPT) },
 ];
@@ -210,6 +213,22 @@ describe("rule pages", () => {
     expect(html.indexOf(legend)).toBeGreaterThan(html.indexOf("What it looks like"));
     expect(html.indexOf(legend)).toBeLessThan(html.indexOf('<div class="panel example">'));
     expect(html).not.toContain('<section class="panel');
+  });
+
+  it("words the legend by rule kind", () => {
+    const fix = ruleById("chat-opener");
+    const suggestion = ruleById("superficial-ing");
+    const flag = ruleById("refusal");
+    expect([fix.kind, suggestion.kind, flag.kind]).toEqual(["fix", "suggestion", "flag"]);
+    expect(rulePage(fix, CSS, SCRIPT)).toContain(
+      "Struck through: removed. Underlined: added. Humanizer makes this change on its own, and you can undo it.",
+    );
+    expect(rulePage(suggestion, CSS, SCRIPT)).toContain(
+      "Struck through: removed. Underlined: added. This is the text after you accept the suggestion.",
+    );
+    expect(rulePage(flag, CSS, SCRIPT)).toContain(
+      "Underlined: what Humanizer marks for you to review.",
+    );
   });
 });
 
