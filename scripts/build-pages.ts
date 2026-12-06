@@ -12,6 +12,7 @@ import { BASE, notFoundPage, rulePage, rulesIndexPage, sitemap } from "../src/si
 interface Chunk {
   file: string;
   css?: string[];
+  imports?: string[];
 }
 
 const dist = new URL("../dist/", import.meta.url);
@@ -32,9 +33,21 @@ function chunk(key: string): Chunk {
   return found;
 }
 
-const css = chunk("index.html").css?.[0];
-if (!css) throw new Error("The Vite manifest lists no stylesheet for index.html.");
-const cssHref = `${BASE}${css}`;
+/** The CSS of a chunk and, through its imports, of every chunk it loads. */
+function cssOf(key: string, seen = new Set<string>()): string[] {
+  if (seen.has(key)) return [];
+  seen.add(key);
+  const found = chunk(key);
+  return [...(found.css ?? []), ...(found.imports ?? []).flatMap((k) => cssOf(k, seen))];
+}
+
+const sheets = [...new Set(cssOf("index.html"))];
+if (sheets.length !== 1) {
+  throw new Error(
+    `Expected exactly one stylesheet for index.html in the Vite manifest, found ${sheets.length}: ${sheets.join(", ") || "none"}.`,
+  );
+}
+const cssHref = `${BASE}${sheets[0]}`;
 const scriptHref = `${BASE}${chunk("src/web/theme.ts").file}`;
 
 function write(path: string, content: string): void {
@@ -43,6 +56,10 @@ function write(path: string, content: string): void {
   writeFileSync(url, content);
 }
 
+for (const rule of rules) {
+  if (!/^[a-z0-9-]+$/.test(rule.id))
+    throw new Error(`Rule id ${JSON.stringify(rule.id)} is not a safe path segment.`);
+}
 for (const rule of rules) write(`rules/${rule.id}/index.html`, rulePage(rule, cssHref, scriptHref));
 write("rules/index.html", rulesIndexPage(rules, cssHref, scriptHref));
 write("404.html", notFoundPage(cssHref, scriptHref));

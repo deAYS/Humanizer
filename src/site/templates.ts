@@ -18,7 +18,6 @@ const WIKI = "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing";
 const CC_BY_SA = "https://creativecommons.org/licenses/by-sa/4.0/";
 const REPO = "https://github.com/deAYS/Humanizer";
 
-const TITLE_MAX = 70;
 const TITLE_SUFFIX = " | Humanizer";
 
 const rulePath = (id: string) => `${RULES}${encodeURIComponent(id)}/`;
@@ -157,48 +156,9 @@ function page(p: Page): string {
 
 /* ---- Rule pages ------------------------------------------------------------------------ */
 
-/** Cut points that end a clause: commas and semicolons, and before "such as" and the like. */
-function clauseEnds(text: string): number[] {
-  const out: number[] = [];
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '"') quoted = !quoted;
-    if (quoted) continue;
-    if (ch === "," || ch === ";") out.push(i);
-    for (const w of [" such as ", " as in ", " where ", " instead of "]) {
-      if (text.startsWith(w, i)) out.push(i);
-    }
-  }
-  return out;
-}
-
-/** Words a cut title should not end on. */
-const DANGLING = /\s+(?:a|an|the|in|of|or|to|and|with|at|as|for|by|that|is|was|than|so)$/i;
-
-/** `text` shortened to `room` characters at a clause end, else at a word with an ellipsis. */
-function shorten(text: string, room: number): string {
-  if (text.length <= room) return text;
-  const ends = clauseEnds(text).filter((i) => i <= room && i >= (room * 2) / 3);
-  const end = ends.at(-1);
-  if (end !== undefined) return text.slice(0, end).replace(/[\s,;:]+$/, "");
-  let cut = text.slice(0, room - 1);
-  cut = cut.slice(0, cut.lastIndexOf(" "));
-  // Never leave a quotation open.
-  if ((cut.match(/"/g) ?? []).length % 2 === 1) cut = cut.slice(0, cut.lastIndexOf('"'));
-  let prev = "";
-  while (prev !== cut) {
-    prev = cut;
-    cut = cut.replace(/[\s,;:]+$/, "").replace(DANGLING, "");
-  }
-  return `${cut}…`;
-}
-
-/** "{name}: {summary}" for the title element, shortened so the whole stays under 70 characters. */
+/** "{name}: a sign of AI writing | Humanizer": plain, whole, and the same for og:title. */
 export function ruleTitle(rule: Rule): string {
-  const lead = `${rule.name}: `;
-  const summary = rule.summary.replace(/\.$/, "");
-  return `${lead}${shorten(summary, TITLE_MAX - TITLE_SUFFIX.length - lead.length)}${TITLE_SUFFIX}`;
+  return `${rule.name}: a sign of AI writing${TITLE_SUFFIX}`;
 }
 
 const DOES: Record<FindingKind, string> = {
@@ -226,40 +186,47 @@ function marked(text: string, spans: readonly Span[]): string {
   return out + esc(text.slice(pos));
 }
 
+type Shown = "changed" | "marked" | "plain";
+
+const LEGEND_CHANGED =
+  "Struck through: removed. Underlined: added. This is the text after you accept the suggestion.";
+const LEGEND_MARKED = "Underlined: what Humanizer marks for you to review.";
+
+/** The Source paragraph shared by the rule pages and the rules index. */
+const SOURCE = `<h2 id="source-title">${hash}Source</h2>
+            <p>
+              This rule adapts material from <a href="${WIKI}">Signs of AI writing</a>
+              by Wikipedia editors, licensed <a href="${CC_BY_SA}">CC BY-SA 4.0</a>.
+              The rule data in this project carries the same licence.
+            </p>`;
+
 /**
  * One example, run through the engine with only its own rule: every fix and the first option of
  * every suggestion applied, as the rule tests check it. Changes show as <del> and <ins>; findings
  * without a change (flags) are marked in the text, the way the tool underlines them.
  */
-function exampleHtml(rule: Rule, ex: Example, n: number): string {
+function exampleHtml(rule: Rule, ex: Example, n: number): { html: string; how: Shown } {
   const analysis = analyze(ex.input, [rule]);
   const result = apply(analysis, acceptAll(analysis));
   let text: string;
-  const notes: string[] = [];
+  let how: Shown = "changed";
+  let note = "";
   if (result.applied.length > 0) {
     text = result.segments.map(segmentHtml).join("");
-    const types = new Set(result.segments.map((s) => s.type));
-    if (types.has("del")) notes.push("Struck through: removed.");
-    if (types.has("ins")) notes.push("Underlined: added.");
-    const applied = new Set(result.applied);
-    const allFixes = analysis.findings.every((f) => !applied.has(f.id) || f.kind === "fix");
-    notes.push(
-      allFixes
-        ? "Humanizer makes this change on its own."
-        : "This is the text after you accept the suggestion.",
-    );
   } else if (analysis.findings.length > 0) {
+    how = "marked";
     text = marked(
       ex.input,
       analysis.findings.map((f) => f.span),
     );
-    notes.push("Underlined: what Humanizer marks for you to review.");
   } else {
+    how = "plain";
     text = esc(ex.input);
-    notes.push("Nothing here matches, so Humanizer leaves it as it is.");
+    note = `
+                <p class="note">Nothing here matches, so Humanizer leaves it as it is.</p>`;
   }
   const id = `example-${n}`;
-  return `<section class="panel example" aria-labelledby="${id}">
+  const html = `<div class="panel example">
               <div class="frame-top">
                 <span class="frame-corner" aria-hidden="true">+--</span>
                 <h3 class="panel-title" id="${id}">Example ${n}</h3>
@@ -269,13 +236,13 @@ function exampleHtml(rule: Rule, ex: Example, n: number): string {
               <div class="panel-body">
                 <span class="bar" aria-hidden="true"></span>
                 <span class="bar bar-end" aria-hidden="true"></span>
-                <div class="output">${text}</div>
-                <p class="note">${notes.join(" ")}</p>
+                <div class="output">${text}</div>${note}
               </div>
               <div class="frame-bottom" aria-hidden="true">
                 <span>+</span><span class="frame-fill"></span><span>+</span>
               </div>
-            </section>`;
+            </div>`;
+  return { html, how };
 }
 
 function paragraphs(text: string): string {
@@ -288,9 +255,14 @@ function paragraphs(text: string): string {
 /** The page for one rule, at /Humanizer/rules/{id}/. */
 export function rulePage(rule: Rule, cssHref: string, scriptHref: string): string {
   const url = `${ORIGIN}${rulePath(rule.id)}`;
-  const examples = rule.examples
-    .map((ex, i) => exampleHtml(rule, ex, i + 1))
-    .join("\n            ");
+  const shown = rule.examples.map((ex, i) => exampleHtml(rule, ex, i + 1));
+  const examples = shown.map((x) => x.html).join("\n            ");
+  const legendText = shown.some((x) => x.how === "changed")
+    ? LEGEND_CHANGED
+    : shown.some((x) => x.how === "marked")
+      ? LEGEND_MARKED
+      : "";
+  const legend = legendText ? `\n            <p class="note legend">${legendText}</p>` : "";
   const weak = rule.signal === "weak" ? `\n            <p>${WEAK_LINE}</p>` : "";
   return page({
     title: ruleTitle(rule),
@@ -315,7 +287,7 @@ export function rulePage(rule: Rule, cssHref: string, scriptHref: string): strin
           </div>
 
           <section class="doc doc-examples" aria-labelledby="examples-title">
-            <h2 id="examples-title">${hash}What it looks like</h2>
+            <h2 id="examples-title">${hash}What it looks like</h2>${legend}
             ${examples}
           </section>
 
@@ -330,12 +302,7 @@ export function rulePage(rule: Rule, cssHref: string, scriptHref: string): strin
           </section>
 
           <section class="doc doc-credits" aria-labelledby="source-title">
-            <h2 id="source-title">${hash}Source</h2>
-            <p>
-              This rule adapts material from <a href="${WIKI}">Signs of AI writing</a>
-              by Wikipedia editors, licensed <a href="${CC_BY_SA}">CC BY-SA 4.0</a>.
-              The rule data in this project carries the same licence.
-            </p>
+            ${SOURCE}
           </section>
 
           ${ONWARD}
@@ -410,6 +377,10 @@ export function rulesIndexPage(
           </div>
 
           ${groups.filter(Boolean).join("\n\n          ")}
+
+          <section class="doc doc-credits" aria-labelledby="source-title">
+            ${SOURCE.replace("This rule adapts", "These rules adapt")}
+          </section>
         </div>`,
   });
 }

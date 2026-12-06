@@ -912,6 +912,12 @@ h1 {
   color: var(--muted);
 }
 
+/* The one legend under "What it looks like", before the examples it explains. */
+.doc .legend {
+  margin-block: 0 var(--s3);
+  color: var(--muted);
+}
+
 /* Words a flag points at in an example: the tool's dotted underline, no highlighter fill. */
 .output mark {
   background: transparent;
@@ -1000,6 +1006,17 @@ h1 {
 .footer-row li + li::before {
   content: "|" / "";
   margin-right: 1ch;
+}
+
+/* Narrow: items wrap, and a wrapped line must not start with a separator, so drop them. */
+@media (max-width: 40rem) {
+  .footer-row {
+    column-gap: 3ch;
+  }
+
+  .footer-row li + li::before {
+    content: none;
+  }
 }
 
 .footer-row [href] {

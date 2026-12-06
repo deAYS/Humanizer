@@ -129,6 +129,17 @@ function siteText(html: string, ruleSet: readonly Rule[]): string {
   return visibleText(out);
 }
 
+/**
+ * The meta description, run through the rules too. A rule page's description is the rule's own
+ * summary, which quotes the pattern it describes, so it is covered by the rule data's tests and
+ * left out here. The index and 404 descriptions are the site's own words and are checked.
+ */
+function descriptionText(html: string, ruleSet: readonly Rule[]): string {
+  let out = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
+  for (const r of ruleSet) out = out.split(escapeHtml(r.summary)).join("");
+  return visibleText(`<body>${out}</body>`);
+}
+
 function sitePages(): { name: string; text: string }[] {
   return [
     ...rules.map((r) => ({
@@ -149,6 +160,17 @@ describe("the generated pages' own copy", () => {
     expect(opener).not.toContain("Great question");
     const notFound = sitePages().find((p) => p.name === "404")?.text ?? "";
     expect(notFound).toContain("Page not found");
+  });
+
+  it("passes its own checker: no strong finding in any page's meta description", () => {
+    const all = [
+      ...rules.map((r) => rulePage(r, CSS_HREF, SCRIPT_HREF)),
+      rulesIndexPage(rules, CSS_HREF, SCRIPT_HREF),
+      notFoundPage(CSS_HREF, SCRIPT_HREF),
+    ];
+    for (const html of all) expect(strongFindings(descriptionText(html, rules))).toEqual([]);
+    const index = descriptionText(rulesIndexPage(rules, CSS_HREF, SCRIPT_HREF), rules);
+    expect(index).toContain("Every pattern Humanizer checks");
   });
 
   it("passes its own checker: no strong finding on any rule page, the index or the 404 page", () => {

@@ -34,7 +34,30 @@ const hostile: Rule = {
   summary: `Summary with ${XSS} & "quotes".`,
   why: `Why with ${XSS} in it, long enough to be a real explanation of the rule and its reasons.`,
   examples: [{ input: `Example ${XSS} text.`, flagged: [] }],
-  detect: () => [],
+  // A flag over hostile text: the mark path.
+  detect: (model) => {
+    const start = model.text.indexOf(XSS);
+    return [{ span: { start, end: start + XSS.length }, message: "Hostile." }];
+  },
+};
+
+const REPLACEMENT = "<script>fix()</script>";
+
+/** The same, as a fix: its replacement is hostile, so the del and ins paths are exercised. */
+const hostileFix: Rule = {
+  ...hostile,
+  id: "hostile-fix",
+  kind: "fix",
+  detect: (model) => {
+    const end = model.text.indexOf(" ");
+    return [
+      {
+        span: { start: 0, end },
+        message: "Hostile.",
+        options: [{ label: "x", edit: { start: 0, end, replacement: REPLACEMENT } }],
+      },
+    ];
+  },
 };
 
 function attr(html: string, name: string): string[] {
@@ -76,10 +99,21 @@ describe("rule pages", () => {
     expect(html).toContain(`<h1>Bad ${escapeHtml(XSS)} name</h1>`);
     expect(html).toContain(escapeHtml(hostile.summary));
     expect(html).toContain(escapeHtml(hostile.why));
-    expect(html).toContain(`Example ${escapeHtml(XSS)} text.`);
+    expect(html).toContain(`Example <mark class="hit">${escapeHtml(XSS)}</mark> text.`);
     const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html);
     const data = JSON.parse(ld?.[1] ?? "null");
     expect(data.itemListElement[2].name).toBe(hostile.name);
+    // The flag path: the hostile text sits in a mark, escaped.
+    expect(html).toContain(`<mark class="hit">${escapeHtml(XSS)}</mark>`);
+  });
+
+  it("escapes hostile text in the del and ins of a fix", () => {
+    const html = rulePage(hostileFix, CSS, SCRIPT);
+    expect(html).not.toContain("<script>fix");
+    expect(html).toContain("<del>Example</del>");
+    expect(html).toContain(`<ins>${escapeHtml(REPLACEMENT)}</ins>`);
+    expect(html).toContain(escapeHtml(XSS));
+    expect(html).not.toContain("<script>alert");
   });
 
   it("uses the exact-case canonical URL, also for og:url and the breadcrumb", () => {
@@ -156,23 +190,26 @@ describe("rule pages", () => {
     }
   });
 
-  it("keeps titles unique, readable and under 70 characters", () => {
+  it("gives every rule the same plain title: whole, unique and under 70 characters", () => {
     const titles = rules.map(ruleTitle);
     expect(new Set(titles).size).toBe(rules.length);
-    for (const [i, title] of titles.entries()) {
-      const rule = rules[i] as Rule;
+    for (const rule of rules) {
+      const title = ruleTitle(rule);
+      expect(title).toBe(`${rule.name}: a sign of AI writing | Humanizer`);
       expect(title.length, title).toBeLessThanOrEqual(70);
-      expect(title.startsWith(`${rule.name}: `), title).toBe(true);
-      expect(title.endsWith(" | Humanizer"), title).toBe(true);
-      expect(title, title).not.toMatch(/[,;:.]( …)? \| Humanizer$/);
+      const html = rulePage(rule, CSS, SCRIPT);
+      expect(html).toContain(`<title>${escapeHtml(title)}</title>`);
+      expect(html).toContain(`<meta property="og:title" content="${escapeHtml(title)}" />`);
     }
-    // Too long whole: it ends at a clause, never inside a quotation.
-    expect(ruleTitle(ruleById("chat-sign-off"))).toBe(
-      "Chat sign-off: The text ends with a courtesy line | Humanizer",
-    );
-    expect(ruleTitle(ruleById("placeholder"))).toBe(
-      "Unfilled placeholder: This is a placeholder… | Humanizer",
-    );
+  });
+
+  it("shows the legend once, under the examples heading, and not per example", () => {
+    const html = rulePage(ruleById("chat-opener"), CSS, SCRIPT);
+    const legend = "Struck through: removed. Underlined: added.";
+    expect(html.split(legend)).toHaveLength(2);
+    expect(html.indexOf(legend)).toBeGreaterThan(html.indexOf("What it looks like"));
+    expect(html.indexOf(legend)).toBeLessThan(html.indexOf('<div class="panel example">'));
+    expect(html).not.toContain('<section class="panel');
   });
 });
 
@@ -195,6 +232,9 @@ describe("rules index", () => {
     }
     const weak = rules.filter((r) => r.signal === "weak").length;
     expect(html.match(/<span class="weak">weak signal<\/span>/g)).toHaveLength(weak);
+    expect(html).toContain('href="https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"');
+    expect(html).toContain('href="https://creativecommons.org/licenses/by-sa/4.0/"');
+    expect(html).toMatch(/<h2 id="source-title">[\s\S]*Source<\/h2>/);
   });
 });
 
