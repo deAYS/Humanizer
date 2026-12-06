@@ -41,13 +41,15 @@ describe("rule set", () => {
     expect(apply(analysis, acceptAll(analysis)).text).toBe(text);
   });
 
-  it("removes stacked openers and closers by default, leaving no further fixes", () => {
+  it("removes stacked openers by default and keeps closers, leaving no further fixes", () => {
     const text =
       "Great question! You're absolutely right. Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps! Would you like me to make it shorter?";
     const analysis = analyze(text, rules);
     const out = apply(analysis, defaultChoices(analysis)).text;
-    // "Here is the summary:" and "I hope this helps!" are only suggestions, so the default keeps them.
-    expect(out).toBe("Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps!");
+    // The preamble, sign-off and closer are only suggestions, so the default keeps them.
+    expect(out).toBe(
+      "Here is the summary:\n\nThe bridge opened in 1932.\n\nI hope this helps! Would you like me to make it shorter?",
+    );
     expect(analyze(out, rules).findings.filter((f) => f.kind === "fix")).toEqual([]);
     expect(apply(analysis, acceptAll(analysis)).text).toBe("The bridge opened in 1932.");
   });
@@ -79,10 +81,21 @@ describe("review probes", () => {
     ]) {
       expect(byDefault(text), text).toBe(text);
     }
-    expect(byDefault("Here is the summary.\n\nWould you like me to make it shorter?")).toBe(
-      "Here is the summary.",
-    );
-    expect(byDefault("Done.\n\nLet me know if you'd like me to expand this.")).toBe("Done.");
+    for (const text of [
+      "Here is the summary.\n\nWould you like me to make it shorter?",
+      "Done.\n\nLet me know if you'd like me to expand this.",
+      "The party is at 8. Let me know if you'd like more information about parking.",
+      "I saw your note. Would you like me to rewrite the email to Sam?",
+      "Here is the draft. Let me know if you'd like me to revise the draft before Friday.",
+    ]) {
+      expect(byDefault(text), text).toBe(text);
+    }
+    expect(
+      acceptingAll("Here is the summary.\n\nWould you like me to make it shorter?", "chat-closer"),
+    ).toBe("Here is the summary.");
+    expect(
+      acceptingAll("Done.\n\nLet me know if you'd like me to expand this.", "chat-closer"),
+    ).toBe("Done.");
   });
 
   it("keeps answers, questions and offers in human dialogue", () => {
@@ -155,17 +168,21 @@ describe("review probes", () => {
     ]) {
       expect(byDefault(text), text).toBe(text);
     }
-    expect(byDefault("Done. Happy coding!")).toBe("Done.");
+    expect(byDefault("Done. Happy coding!")).toBe("Done. Happy coding!");
+    expect(acceptingAll("Done. Happy coding!", "chat-closer")).toBe("Done.");
   });
 
   it("keeps an offer whose pronoun object goes on to someone else", () => {
     const text = "I can do it. Would you like me to explain it to Sam?";
     expect(byDefault(text)).toBe(text);
-    expect(byDefault("I can do it. Would you like me to explain it in more detail?")).toBe(
-      "I can do it.",
-    );
+    expect(
+      acceptingAll("I can do it. Would you like me to explain it in more detail?", "chat-closer"),
+    ).toBe("I can do it.");
     for (const tail of ["", " further", " for you", " a bit more", " more clearly"]) {
-      expect(byDefault(`Done. Would you like me to expand on this${tail}?`), tail).toBe("Done.");
+      expect(
+        acceptingAll(`Done. Would you like me to expand on this${tail}?`, "chat-closer"),
+        tail,
+      ).toBe("Done.");
     }
   });
 
@@ -194,15 +211,23 @@ describe("review probes", () => {
       [`It needs one thing ${EM_DASH} a good map.`, "It needs one thing: a good map."],
       [`It is old ${EM_DASH} and still sound.`, "It is old, and still sound."],
       [`It is old${EM_DASH}but sound.`, "It is old, but sound."],
-      [`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, "The bridge, now closed, was red."],
-      [`The bridge${EM_DASH}now closed${EM_DASH}was red.`, "The bridge, now closed, was red."],
+      [`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, "The bridge (now closed) was red."],
+      [`The bridge${EM_DASH}now closed${EM_DASH}was red.`, "The bridge (now closed) was red."],
+      [
+        `It was late ${EM_DASH} we were tired ${EM_DASH} so we left.`,
+        "It was late (we were tired) so we left.",
+      ],
+      [
+        `The tool ${EM_DASH} it's free ${EM_DASH} works offline.`,
+        "The tool (it's free) works offline.",
+      ],
     ];
     for (const [text, expected] of cases) {
       expect(acceptingAll(text, "em-dash"), text).toBe(expected);
     }
     const pair = analyze(`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, [byId("em-dash")]);
     const parens = pair.findings.map((f) => ({ findingId: f.id, optionIndex: 1 }));
-    expect(apply(pair, parens).text).toBe("The bridge (now closed) was red.");
+    expect(apply(pair, parens).text).toBe("The bridge, now closed, was red.");
   });
 
   it("does not cut a trailing -ing clause joined to a main clause by a conjunction", () => {

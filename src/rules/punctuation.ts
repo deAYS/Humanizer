@@ -92,12 +92,12 @@ function detectDashes(model: TextModel): Draft[] {
         {
           span: first,
           message: MESSAGES.pair,
-          options: options(first, ["comma", "paren-open"]),
+          options: options(first, ["paren-open", "comma"]),
         },
         {
           span: second,
           message: MESSAGES.pair,
-          options: options(second, ["comma", "paren-close"]),
+          options: options(second, ["paren-close", "comma"]),
         },
       );
       continue;
@@ -118,7 +118,7 @@ export const emDash: Rule = {
   signal: "weak",
   summary:
     "Chatbots use the em dash far more than most writers, where a comma, period or colon would do.",
-  why: 'Chatbot prose leans on the long dash to join clauses, often several times in one paragraph. Many careful writers use it too, so a single dash means little; it is only worth checking when they pile up. Wikipedia\'s Signs of AI writing page lists heavy em dash use. A comma, a period or a colon is offered in its place, the one that fits first: a period before a clause that can stand alone, a colon before a short closing phrase, a comma before a joining word such as "and", and commas for a pair of dashes around a phrase. Dashes at the start of a line, as in dialogue or an attribution, and dashes between numbers are left alone.',
+  why: 'Chatbot prose leans on the long dash to join clauses, often several times in one paragraph. Many careful writers use it too, so a single dash means little; it is only worth checking when they pile up. Wikipedia\'s Signs of AI writing page lists heavy em dash use. A comma, a period or a colon is offered in its place, the one that fits first: a period before a clause that can stand alone, a colon before a short closing phrase, a comma before a joining word such as "and", and parentheses, or else commas, for a pair of dashes around a phrase. Dashes at the start of a line, as in dialogue or an attribution, and dashes between numbers are left alone.',
   examples: [
     {
       input: "The bridge is old \u2014 it opened in 1932.",
@@ -126,7 +126,7 @@ export const emDash: Rule = {
     },
     {
       input: "The bridge\u2014now closed\u2014was red.",
-      output: "The bridge, now closed, was red.",
+      output: "The bridge (now closed) was red.",
     },
     {
       input: "The bridge has one flaw \u2014 rust.",

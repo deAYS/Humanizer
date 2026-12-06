@@ -37,11 +37,11 @@ Anti-goals, things that would make the project a failure even if the code works:
 
 The engine runs once per input and returns a list of findings. Each finding has a kind:
 
-| Kind       | Applied by default            | Examples                                                                                                                            |
-| ---------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| fix        | yes, each one can be reverted | chatbot openers and closers, "As an AI language model", leftover citation markers such as `oaicite`                                 |
-| suggestion | no, one click to accept       | "serves as" to "is", "delve into" to "look at", a spaced em dash to a comma or a period, "Additionally," at the start of a sentence |
-| flag       | no fix exists                 | inflated significance, vague attribution, negative parallelism, rule of three, unfilled placeholders                                |
+| Kind       | Applied by default            | Examples                                                                                                                                             |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fix        | yes, each one can be reverted | openers that praise the question, "As an AI language model", leftover citation markers such as `oaicite`                                             |
+| suggestion | no, one click to accept       | "serves as" to "is", "delve into" to "look at", a spaced em dash to a comma or a period, "Additionally," at the start of a sentence, chatbot closers |
+| flag       | no fix exists                 | inflated significance, vague attribution, negative parallelism, rule of three, unfilled placeholders                                                 |
 
 Only edits that cannot change meaning are fixes. Anything that depends on context (word swaps, punctuation, cutting a clause) is a suggestion.
 

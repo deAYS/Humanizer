@@ -95,7 +95,7 @@ const OFFER =
   `|make (?:it|this|that) (?:shorter|longer|simpler|clearer|more \\w+|less \\w+)${PRONOUN_TAIL}` +
   "|make (?:any )?(?:further |more |other )?(?:changes|adjustments|edits|revisions)\\b[^.!?\\n]{0,150})";
 
-/** Offers to rework the reply, and "Happy writing!"; removed by default. */
+/** Offers to rework the reply, and "Happy writing!"; removal is only suggested. */
 const CLOSERS = [
   new RegExp(`^would you like me to ${OFFER}\\?$`, "i"),
   new RegExp(`^let me know if you(?:['\u2019]d| would) like me to ${OFFER}[.!]*$`, "i"),
@@ -211,15 +211,19 @@ export const chatCloser: Rule = {
   id: "chat-closer",
   name: "Chatbot closer",
   category: "chat-leftovers",
-  kind: "fix",
+  kind: "suggestion",
   signal: "strong",
   summary:
     'The text ends with an offer to rework it, such as "Would you like me to expand on this?".',
-  why: 'A chatbot often ends its answer by offering to change what it just wrote: "Would you like me to make it shorter?", "Let me know if you\'d like any changes." In a finished piece of writing the offer is addressed to nobody, and the text it offers to change is the text itself. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. Only whole sentences in the run of such lines at the very end of the text are removed, and only offers whose object points back at the text, so "Would you like me to explain the rules to Sam?" and "Let me know if Tuesday works." stay. Courtesy lines such as "I hope this helps!" are only suggested (see chat-sign-off), since people write them too.',
+  why: 'A chatbot often ends its answer by offering to change what it just wrote: "Would you like me to make it shorter?", "Let me know if you\'d like any changes." In a finished piece of writing the offer is addressed to nobody, and the text it offers to change is the text itself. Wikipedia\'s Signs of AI writing page lists these lines as collaborative communication left in by mistake. Removal is only offered, never applied by default, for whole sentences in the run of such lines at the very end of the text, and only for offers whose object points back at the text, so "Would you like me to explain the rules to Sam?" and "Let me know if Tuesday works." stay. Courtesy lines such as "I hope this helps!" are only suggested (see chat-sign-off), since people write them too.',
   examples: [
     {
       input: "The bridge opened in 1932. Would you like me to make it shorter? Happy writing!",
       output: "The bridge opened in 1932.",
+    },
+    {
+      input: "The party is at 8. Let me know if you'd like more information about parking.",
+      output: "The party is at 8.",
     },
     {
       input: "The bridge opened in 1932.\n\nWould you like me to explain it in more detail?",
