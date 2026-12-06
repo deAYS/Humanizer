@@ -241,6 +241,22 @@ describe("review probes", () => {
     ).toBe("The tool, it's free, works offline.");
   });
 
+  it("reports dashes singly when the pair surrounds inline code", () => {
+    for (const [text, code] of [
+      [`The tool ${EM_DASH} run \`x ${EM_DASH} y\` now ${EM_DASH} works.`, `\`x ${EM_DASH} y\``],
+      [`The tool ${EM_DASH} see \`code\` here ${EM_DASH} works.`, "`code`"],
+    ] as const) {
+      const analysis = analyze(text, [byId("em-dash")]);
+      expect(analysis.findings, text).toHaveLength(2);
+      const codeStart = text.indexOf(code);
+      for (const f of analysis.findings) {
+        const inCode = f.span.start >= codeStart && f.span.start < codeStart + code.length;
+        expect(inCode, text).toBe(false);
+      }
+      expect(acceptingAll(text, "em-dash"), text).toContain(code);
+    }
+  });
+
   it("does not cut a trailing -ing clause joined to a main clause by a conjunction", () => {
     for (const text of [
       "The mill opened in 1932, highlighting growth so the city built a second one.",

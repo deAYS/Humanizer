@@ -85,9 +85,11 @@ function detectDashes(model: TextModel): Draft[] {
   }
   for (const dashes of groups.values()) {
     const [first, second] = dashes;
-    if (dashes.length === 2 && first && second) {
+    const pair = first && second ? { start: first.start, end: second.end } : undefined;
+    // A pair around protected text such as inline code is reported as two single dashes.
+    if (dashes.length === 2 && first && second && pair && !overlapsProtected(model, pair)) {
       // One finding for the whole pair, so accepting it can never leave a lone parenthesis.
-      const span = { start: first.start, end: second.end };
+      const span = pair;
       const inner = text.slice(first.end, second.start);
       drafts.push({
         span,
