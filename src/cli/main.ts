@@ -28,7 +28,10 @@ Flags:
 Examples:
   humanizer notes.md
   cat draft.txt | humanizer --fix
-  Get-Content draft.txt | humanizer --fix
+  humanizer --fix draft.txt
+
+In Windows PowerShell 5.1, pass the file name instead of piping, because piping
+drops characters such as em dashes.
 `;
 
 async function version(): Promise<string> {

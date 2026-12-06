@@ -117,10 +117,14 @@ describe("run", () => {
       "--json",
       "--check",
       "--version",
-      "Get-Content draft.txt | humanizer --fix",
+      "cat draft.txt | humanizer --fix",
+      "humanizer --fix draft.txt",
+      "In Windows PowerShell 5.1, pass the file name instead of piping",
     ]) {
       expect(h.out()).toContain(s);
     }
+    // Piping in Windows PowerShell 5.1 drops non-ASCII characters, so help does not suggest it.
+    expect(h.out()).not.toContain("Get-Content");
     expect(h.out()).not.toContain("\u2014");
   });
 

@@ -1,0 +1,26 @@
+name: False positive
+description: A rule matched text it should have left alone, or an edit made a sentence wrong.
+labels: ["false positive"]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: Text
+      description: The sentence or paragraph, exactly as you pasted it.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The rule name shown next to the finding, for example "Serves as" for "is".
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Should it not match at all, or should the edit read differently?
+    validations:
+      required: true
