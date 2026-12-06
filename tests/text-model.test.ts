@@ -71,6 +71,19 @@ describe("protected spans", () => {
     const text = "```\nuse `x` here\n```";
     expect(buildModel(text).protected).toEqual([{ start: 0, end: text.length }]);
   });
+
+  it("does not open a backtick fence whose info string contains a backtick", () => {
+    const text = "```x``` text\nNext line. Then more.";
+    const model = buildModel(text);
+    expect(model.protected.every((s) => s.end <= text.indexOf("\n"))).toBe(true);
+    expect(slices(text, model.sentences)).toContain("Then more.");
+  });
+
+  it("still opens a tilde fence whose info string contains a backtick", () => {
+    const text = "~~~ a`b\ncode\n~~~\nAfter.";
+    const [span] = buildModel(text).protected;
+    expect(text.slice(span?.start, span?.end)).toBe("~~~ a`b\ncode\n~~~");
+  });
 });
 
 describe("paragraphs", () => {
@@ -113,6 +126,20 @@ describe("paragraphs", () => {
   it("does not treat emphasis or a rule as a list item", () => {
     const text = "*bold* start\n\n---\n\n#hashtag";
     expect(buildModel(text).paragraphs.map((p) => p.kind)).toEqual(["text", "text", "text"]);
+  });
+
+  it("keeps contentStart within a bare marker line", () => {
+    const text = "# \n- \n> \n  - \nText.";
+    const model = buildModel(text);
+    expect(model.paragraphs.map((p) => p.kind)).toEqual([
+      "heading",
+      "list-item",
+      "quote",
+      "list-item",
+      "text",
+    ]);
+    for (const p of model.paragraphs) expect(p.contentStart).toBeLessThanOrEqual(p.end);
+    expect(slices(text, model.sentences)).toEqual(["Text."]);
   });
 
   it("produces no paragraph for fenced code or front matter", () => {
@@ -213,5 +240,27 @@ describe("lookups", () => {
     expect(sentenceAt(model, 14)).toEqual(model.sentences[1]);
     expect(sentenceAt(model, 12)).toBeUndefined();
     expect(sentenceAt(model, 999)).toBeUndefined();
+  });
+
+  it("matches a linear scan on every offset of a text with many spans", () => {
+    const long = "See `a`. Mail x@y.co now. Read https://a.b/c! ".repeat(40);
+    const m = buildModel(long);
+    for (let start = 0; start <= long.length; start++) {
+      const expectedSentence = m.sentences.find((s) => s.start <= start && start < s.end);
+      expect(sentenceAt(m, start)).toBe(expectedSentence);
+      for (const width of [0, 1, 3]) {
+        const span = { start, end: start + width };
+        const expected = m.protected.some((p) => p.start < span.end && span.start < p.end);
+        expect(overlapsProtected(m, span)).toBe(expected);
+      }
+    }
+  });
+
+  it("builds a model of 200 KB full of code spans and periods in under a second", () => {
+    const big = "`a` b. ".repeat(30000);
+    const t0 = performance.now();
+    const m = buildModel(big);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(m.protected).toHaveLength(30000);
   });
 });

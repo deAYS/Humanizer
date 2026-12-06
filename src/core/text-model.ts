@@ -104,8 +104,12 @@ function scanBlocks(text: string, lines: Line[]) {
 
   while (i < lines.length) {
     const line = lines[i] as Line;
-    const open = FENCE.exec(text.slice(line.start, line.end))?.[1];
-    if (!open) {
+    const lineText = text.slice(line.start, line.end);
+    const fence = FENCE.exec(lineText);
+    const open = fence?.[1];
+    // CommonMark: the info string of a backtick fence may not contain a backtick.
+    const badInfo = open?.[0] === "`" && lineText.includes("`", (fence?.[0] ?? "").length);
+    if (!open || badInfo) {
       proseLines.push(line);
       i++;
       continue;
@@ -169,7 +173,9 @@ function buildParagraphs(text: string, lines: Line[]): Paragraph[] {
     const marker = BLOCK_MARKER.exec(body);
     if (marker) {
       const kind: BlockKind = marker[1] ? "list-item" : marker[2] ? "heading" : "quote";
-      paragraphs.push({ start, end, kind, contentStart: line.start + marker[0].length });
+      // A bare marker line such as "# " has no content, so its content starts at its end.
+      const contentStart = Math.min(line.start + marker[0].length, end);
+      paragraphs.push({ start, end, kind, contentStart });
       flush();
     } else if (open) {
       open.end = end;
@@ -190,8 +196,33 @@ function isAbbreviation(text: string, period: number): boolean {
   return ABBREVIATIONS.has(token.toLowerCase());
 }
 
+/** Index of the first span ending after `offset`, or spans.length. Spans must be sorted and non-overlapping. */
+function firstEndingAfter(spans: readonly Span[], offset: number): number {
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if ((spans[mid] as Span).end > offset) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** Index of the span containing `offset`, or -1. Spans must be sorted and non-overlapping. */
+export function indexAt(spans: readonly Span[], offset: number): number {
+  const i = firstEndingAfter(spans, offset);
+  const span = spans[i];
+  return span && span.start <= offset ? i : -1;
+}
+
+/** Whether `span` overlaps any of `spans`, which must be sorted and non-overlapping. */
+export function overlapsAny(spans: readonly Span[], span: Span): boolean {
+  const hit = spans[firstEndingAfter(spans, span.start)];
+  return hit !== undefined && hit.start < span.end;
+}
+
 function insideAny(spans: Span[], offset: number): boolean {
-  return spans.some((s) => s.start <= offset && offset < s.end);
+  return indexAt(spans, offset) !== -1;
 }
 
 function splitSentences(
@@ -276,9 +307,9 @@ export function buildModel(text: string): TextModel {
 }
 
 export function overlapsProtected(model: TextModel, span: Span): boolean {
-  return model.protected.some((p) => p.start < span.end && span.start < p.end);
+  return overlapsAny(model.protected, span);
 }
 
 export function sentenceAt(model: TextModel, offset: number): Sentence | undefined {
-  return model.sentences.find((s) => s.start <= offset && offset < s.end);
+  return model.sentences[indexAt(model.sentences, offset)];
 }
