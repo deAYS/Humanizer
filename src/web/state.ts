@@ -113,24 +113,32 @@ export function numberFindings(analysis: Analysis): Map<string, number> {
   return new Map(analysis.findings.map((f, i) => [f.id, i + 1]));
 }
 
+/** Findings by kind, leaving out ignored ones and ones hidden by a deletion. */
 export interface Counts {
-  /** Edits in the output: fixes kept and suggestions accepted. */
+  /** Fixes in the output; an undone fix is not counted. */
   fixed: number;
-  /** Suggestions not in the output (blocked ones included), not ignored, not hidden. */
+  /** Suggestions, accepted or not. */
   suggestions: number;
-  /** Flags not ignored and not hidden. */
+  /** The suggestions whose edit is in the output. A blocked choice is not counted. */
+  accepted: number;
+  /** Flags. */
   review: number;
 }
 
 export function counts(state: ViewState, r: ApplyResult): Counts {
   const applied = new Set(r.applied);
   const covered = new Set(r.covered);
-  let suggestions = 0;
-  let review = 0;
+  const c: Counts = { fixed: 0, suggestions: 0, accepted: 0, review: 0 };
   for (const f of state.analysis.findings) {
-    if (applied.has(f.id) || covered.has(f.id) || state.ignored.has(f.id)) continue;
-    if (f.kind === "suggestion") suggestions++;
-    else if (f.kind === "flag") review++;
+    if (covered.has(f.id) || state.ignored.has(f.id)) continue;
+    if (f.kind === "fix") {
+      if (applied.has(f.id)) c.fixed++;
+    } else if (f.kind === "suggestion") {
+      c.suggestions++;
+      if (applied.has(f.id)) c.accepted++;
+    } else {
+      c.review++;
+    }
   }
-  return { fixed: r.applied.length, suggestions, review };
+  return c;
 }

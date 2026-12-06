@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Rule } from "../src/core/index.ts";
 import { rules } from "../src/rules/index.ts";
+import { contentSecurityPolicy, withCsp } from "../src/site/csp.ts";
 import {
   notFoundPage,
   rulePage,
@@ -193,17 +195,37 @@ describe("rule pages", () => {
     }
   });
 
-  it("gives every rule the same plain title: whole, unique and under 70 characters", () => {
+  it("gives every rule a plain title: whole, unique and under 70 characters", () => {
     const titles = rules.map(ruleTitle);
     expect(new Set(titles).size).toBe(rules.length);
+    expect(rules.some((r) => r.signal === "weak")).toBe(true);
     for (const rule of rules) {
       const title = ruleTitle(rule);
-      expect(title).toBe(`${rule.name}: a sign of AI writing | Humanizer`);
+      const sign = rule.signal === "weak" ? "a weak sign" : "a sign";
+      expect(title).toBe(`${rule.name}: ${sign} of AI writing | Humanizer`);
       expect(title.length, title).toBeLessThanOrEqual(70);
       const html = rulePage(rule, CSS, SCRIPT);
       expect(html).toContain(`<title>${escapeHtml(title)}</title>`);
       expect(html).toContain(`<meta property="og:title" content="${escapeHtml(title)}" />`);
     }
+  });
+
+  it("links a reference to another rule by its name, so no page shows a bare rule id", () => {
+    const opener = rulePage(ruleById("chat-opener"), CSS, SCRIPT);
+    expect(opener).toContain('(see <a href="/Humanizer/rules/chat-preamble/">Chat preamble</a>)');
+    for (const rule of rules) {
+      const text = rulePage(rule, CSS, SCRIPT).replace(/<[^>]*>/g, "");
+      for (const other of rules) {
+        expect(text, `${rule.id} shows ${other.id}`).not.toMatch(
+          new RegExp(`\\((see )?${other.id}\\)`),
+        );
+      }
+    }
+  });
+
+  it("refuses a reference to a rule that does not exist", () => {
+    const broken: Rule = { ...hostile, why: "Compare the other one (see no-such-rule)." };
+    expect(() => rulePage(broken, CSS, SCRIPT)).toThrow(/no-such-rule/);
   });
 
   it("shows the legend once, under the examples heading, and not per example", () => {
@@ -280,6 +302,64 @@ describe("sitemap", () => {
       ...rules.map((r) => `${SITE_URL}rules/${r.id}/`),
     ]);
     expect(SITE_URL).toBe("https://deays.github.io/Humanizer/");
+  });
+});
+
+describe("content security policy", () => {
+  const sha256 = (code: string) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`;
+  /** Inline scripts as the browser sees them: [attributes, text]. */
+  const inline = (html: string) =>
+    [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+      .filter((m) => !/\ssrc=/.test(m[1] as string))
+      .map((m) => ({ attrs: m[1] as string, code: m[2] as string }));
+  const policyOf = (html: string) =>
+    /<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/.exec(html)?.[1] ?? "";
+
+  it("builds the policy from the script hashes", () => {
+    expect(contentSecurityPolicy(["'sha256-abc='"])).toBe(
+      "default-src 'none'; script-src 'self' 'sha256-abc='; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'",
+    );
+  });
+
+  it("hashes every inline script a page runs; JSON-LD is data and needs none", () => {
+    const tool = fillRuleMarkers(indexHtml, rules);
+    for (const { path, html } of [...pages(), { path: "/Humanizer/", html: tool }]) {
+      const secured = withCsp(html);
+      const policy = policyOf(secured);
+      expect(policy, path).toMatch(/^default-src 'none'; script-src 'self' 'sha256-/);
+      const scripts = inline(secured);
+      expect(scripts.length, path).toBeGreaterThan(0);
+      for (const { attrs, code } of scripts) {
+        if (attrs.includes('type="application/ld+json"')) {
+          expect(policy, path).not.toContain(sha256(code));
+          continue;
+        }
+        expect(attrs.trim(), path).toBe("");
+        expect(policy, path).toContain(sha256(code));
+      }
+      // A meta policy covers only what comes after it.
+      expect(secured.indexOf("Content-Security-Policy"), path).toBeLessThan(
+        secured.indexOf("<script"),
+      );
+    }
+  });
+
+  it("gives every page the same policy: the theme snippet is the only inline script", () => {
+    const policies = new Set(pages().map((p) => policyOf(withCsp(p.html))));
+    policies.add(policyOf(withCsp(fillRuleMarkers(indexHtml, rules))));
+    expect(policies.size).toBe(1);
+  });
+
+  it("is added at build time only, so the dev server page has none", () => {
+    expect(indexHtml).not.toContain("Content-Security-Policy");
+    for (const { path, html } of pages())
+      expect(html, path).not.toContain("Content-Security-Policy");
+  });
+
+  it("keeps style attributes out of the markup, since style-src has no 'unsafe-inline'", () => {
+    for (const { path, html } of [...pages(), { path: "/Humanizer/", html: indexHtml }]) {
+      expect(html, path).not.toMatch(/\sstyle=/);
+    }
   });
 });
 

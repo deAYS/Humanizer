@@ -142,7 +142,7 @@ function draw(): void {
   ui.outputHost.replaceChildren(renderResult(t.shown, view.analysis, showChanges, view.ignored));
   ui.groupsHost.replaceChildren(renderFindings(view, r, showChanges));
   const c = counts(view, r);
-  setSummary(STRINGS.summary(c.fixed, c.suggestions, c.review));
+  setSummary(STRINGS.summary(c.fixed, c.suggestions, c.review, c.accepted));
   const covered = new Set(r.covered);
   ui.weakNote.hidden = !view.analysis.findings.some(
     (f) => f.signal === "weak" && !covered.has(f.id),
@@ -210,23 +210,28 @@ function flushPending(): void {
 
 /**
  * Replaces the whole input through the editing commands where the browser has them, so Ctrl+Z
- * brings back what was there.
+ * brings back what was there. An empty box has nothing to bring back: its value is set directly,
+ * without focusing it, which on a phone would open the on-screen keyboard.
  */
 function replaceInput(text: string): void {
   const box = ui.input;
-  box.focus();
-  box.select();
-  let done = false;
-  try {
-    done =
-      text === ""
-        ? box.value === "" || document.execCommand("delete")
-        : document.execCommand("insertText", false, text);
-  } catch {
-    done = false;
+  if (box.value === "") {
+    box.value = text;
+  } else {
+    box.focus();
+    box.select();
+    let done = false;
+    try {
+      done =
+        text === ""
+          ? document.execCommand("delete")
+          : document.execCommand("insertText", false, text);
+    } catch {
+      done = false;
+    }
+    if (!done || box.value !== text) box.value = text;
+    box.setSelectionRange(0, 0);
   }
-  if (!done || box.value !== text) box.value = text;
-  box.setSelectionRange(0, 0);
   box.scrollTop = 0;
   check();
 }

@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { Rule } from "../src/core/index.ts";
 import { analyze } from "../src/core/index.ts";
 import { rules } from "../src/rules/index.ts";
-import { notFoundPage, rulePage, rulesIndexPage, ruleTitle } from "../src/site/templates.ts";
+import {
+  notFoundPage,
+  rulePage,
+  rulesIndexPage,
+  ruleTitle,
+  whyParagraphs,
+} from "../src/site/templates.ts";
 import { PROMPT_INTRO } from "../src/web/prompt.ts";
 import { escapeHtml, fillRuleMarkers, ruleSampleHtml } from "../src/web/static-html.ts";
 import { STRINGS } from "../src/web/strings.ts";
@@ -56,6 +62,8 @@ function joinedText(): string[] {
     `${STRINGS.acceptedPrefix}remove`,
     STRINGS.summary(1, 1, 1),
     STRINGS.summary(0, 0, 0),
+    STRINGS.summary(2, 1, 0, 1),
+    STRINGS.summary(3, 4, 2, 2),
     `${STRINGS.acceptRule(3)}${STRINGS.acceptRuleName("Emoji marker")}`,
     `${STRINGS.acceptPrefix}is${STRINGS.forFinding(3)}`,
   ];
@@ -84,7 +92,16 @@ describe("the page's own copy", () => {
     const text = visibleText(html);
     expect(text).toContain("Strip the chatbot habits out of your text.");
     expect(text).toContain("What it does not do");
+    expect(text).toContain(
+      "Detectors look at statistical features that these rules are not designed to change.",
+    );
     expect(text).not.toMatch(/<\/?[a-z]+[\s>]/);
+  });
+
+  it("tells Mac users which keys copy when the clipboard fails", () => {
+    expect(STRINGS.copyFailed).toBe(
+      "Copy failed. Select the text and press Ctrl+C (Cmd+C on a Mac).",
+    );
   });
 
   it("passes its own checker: no strong finding in index.html", () => {
@@ -101,6 +118,9 @@ describe("the page's own copy", () => {
     expect(text).toContain("Conflicts with [4]. Undo that one to apply this.");
     expect(text).toContain("Accepted: remove");
     expect(text).toContain("1 fixed, 1 suggestion, 1 to review");
+    expect(text).toContain("2 fixed, 1 suggestion (1 accepted), 0 to review");
+    expect(text).toContain("3 fixed, 4 suggestions (2 accepted), 2 to review");
+    expect(text).not.toContain("(0 accepted)");
     expect(text).toContain("Accept all 3 Emoji marker suggestions");
   });
 
@@ -119,12 +139,9 @@ const SCRIPT_HREF = "/Humanizer/assets/theme.js";
  */
 function siteText(html: string, ruleSet: readonly Rule[]): string {
   let out = html.replace(/<div class="output">[\s\S]*?<\/div>/g, "");
-  const quoted = ruleSet.flatMap((r) => [
-    ruleTitle(r),
-    r.name,
-    r.summary,
-    ...r.why.split(/\n\s*\n/).map((p) => p.trim()),
-  ]);
+  // The explanations first, as rendered: they can hold links to other rules.
+  for (const p of ruleSet.flatMap((r) => whyParagraphs(r))) out = out.split(p).join("");
+  const quoted = ruleSet.flatMap((r) => [ruleTitle(r), r.name, r.summary]);
   for (const q of quoted) out = out.split(escapeHtml(q)).join("");
   return visibleText(out);
 }

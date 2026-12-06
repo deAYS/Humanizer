@@ -1,6 +1,7 @@
 import type { Example, FindingKind, Rule, Segment, Span } from "../core/index.ts";
 import { acceptAll, analyze, apply } from "../core/index.ts";
 import { mergeSpans } from "../core/text-model.ts";
+import { rules as allRules } from "../rules/index.ts";
 import { escapeHtml } from "../web/static-html.ts";
 
 /**
@@ -156,9 +157,13 @@ function page(p: Page): string {
 
 /* ---- Rule pages ------------------------------------------------------------------------ */
 
-/** "{name}: a sign of AI writing | Humanizer": plain, whole, and the same for og:title. */
+/**
+ * "{name}: a sign of AI writing | Humanizer", or "a weak sign" for a weak rule: plain, whole, and
+ * the same for og:title.
+ */
 export function ruleTitle(rule: Rule): string {
-  return `${rule.name}: a sign of AI writing${TITLE_SUFFIX}`;
+  const sign = rule.signal === "weak" ? "a weak sign" : "a sign";
+  return `${rule.name}: ${sign} of AI writing${TITLE_SUFFIX}`;
 }
 
 const DOES: Record<FindingKind, string> = {
@@ -248,15 +253,31 @@ function exampleHtml(rule: Rule, ex: Example, n: number): { html: string; how: S
   return { html, how };
 }
 
-function paragraphs(text: string): string {
-  return text
-    .split(/\n\s*\n/)
-    .map((p) => `<p>${esc(p.trim())}</p>`)
-    .join("\n          ");
+/**
+ * The paragraphs of a rule's explanation, as HTML. A reference to another rule, written
+ * "(see chat-preamble)" in the rule data, becomes a link to that rule's page with its name as the
+ * link text, so no page shows a bare id.
+ */
+export function whyParagraphs(rule: Rule, ruleSet: readonly Rule[] = allRules): string[] {
+  const names = new Map(ruleSet.map((r) => [r.id, r.name]));
+  return rule.why.split(/\n\s*\n/).map((p) =>
+    esc(p.trim()).replace(/\(see ([a-z0-9-]+)\)/g, (_m, id: string) => {
+      const name = names.get(id);
+      if (name === undefined) {
+        throw new Error(`Rule ${rule.id} refers to "(see ${id})", but no rule has that id.`);
+      }
+      return `(see <a href="${rulePath(id)}">${esc(name)}</a>)`;
+    }),
+  );
 }
 
-/** The page for one rule, at /Humanizer/rules/{id}/. */
-export function rulePage(rule: Rule, cssHref: string, scriptHref: string): string {
+/** The page for one rule, at /Humanizer/rules/{id}/. Links to other rules resolve in `ruleSet`. */
+export function rulePage(
+  rule: Rule,
+  cssHref: string,
+  scriptHref: string,
+  ruleSet: readonly Rule[] = allRules,
+): string {
   const url = `${ORIGIN}${rulePath(rule.id)}`;
   const shown = rule.examples.map((ex, i) => exampleHtml(rule, ex, i + 1));
   const examples = shown.map((x) => x.html).join("\n            ");
@@ -301,7 +322,9 @@ export function rulePage(rule: Rule, cssHref: string, scriptHref: string): strin
 
           <section class="doc" aria-labelledby="why-title">
             <h2 id="why-title">${hash}Why it reads as machine-written</h2>
-            ${paragraphs(rule.why)}
+            ${whyParagraphs(rule, ruleSet)
+              .map((p) => `<p>${p}</p>`)
+              .join("\n            ")}
           </section>
 
           <section class="doc" aria-labelledby="does-title">

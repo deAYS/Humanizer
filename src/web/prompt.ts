@@ -1,13 +1,10 @@
 import type { Analysis, ApplyResult, Sentence, Span } from "../core/index.ts";
 import { buildModel } from "../core/index.ts";
-import { rules } from "../rules/index.ts";
 import { straightenResult } from "./quotes.ts";
 import type { ViewState } from "./state.ts";
 
 export const PROMPT_INTRO =
   "Rewrite the passages below so they read like a person wrote them. Keep the meaning and the facts. Use plain words, vary the sentence length, and cut anything that only adds emphasis. Do not add new information. Return only the rewritten passages, numbered the same way.";
-
-const summaries = new Map(rules.map((r) => [r.id, r.summary]));
 
 /** Index of the first sentence that ends after `offset`. Sentences are sorted and disjoint. */
 function firstEndingAfter(sentences: readonly Sentence[], offset: number): number {
@@ -58,8 +55,8 @@ interface Entry extends Span {
 
 /**
  * A prompt for a chatbot rewrite: the instructions, then every sentence that still holds a flag
- * or a suggestion nobody accepted or ignored, quoted as it reads in the output, with what is wrong
- * with it. Returns "" when nothing is left.
+ * or a suggestion nobody accepted or ignored, quoted as it reads in the output, with each distinct
+ * finding message for it. Returns "" when nothing is left.
  */
 export function rewritePrompt(
   analysis: Analysis,
@@ -79,7 +76,8 @@ export function rewritePrompt(
   const entries: Entry[] = [];
   for (const f of open) {
     const p = passageOf(sentences, f.span);
-    const problem = summaries.get(f.ruleId) ?? f.message;
+    // The finding's own message names the words; the rule summary only describes the pattern.
+    const problem = f.message;
     // Findings arrive by span start, so a passage can only overlap the latest entries.
     const hit = entries.find((e) => p.start < e.end && e.start < p.end);
     if (hit) {

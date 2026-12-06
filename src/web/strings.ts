@@ -6,7 +6,7 @@ import type { FindingKind } from "../core/index.ts";
  */
 export const STRINGS = {
   copied: "Copied",
-  copyFailed: "Copy failed. Select the text and press Ctrl+C.",
+  copyFailed: "Copy failed. Select the text and press Ctrl+C (Cmd+C on a Mac).",
   nothingToRewrite: "Nothing left to rewrite",
   nothingToCopy: "Nothing to copy yet",
   nothingToAccept: "No suggestions left to accept",
@@ -37,6 +37,7 @@ export const STRINGS = {
   acceptRuleName: (ruleName: string) => ` ${ruleName} suggestions`,
   /** Accessible name of the "[4]" link in "Conflicts with [4]". */
   conflictLink: (n: number) => `Finding ${n}`,
-  summary: (fixed: number, suggestions: number, review: number) =>
-    `${fixed} fixed, ${suggestions} ${suggestions === 1 ? "suggestion" : "suggestions"}, ${review} to review`,
+  /** "3 fixed, 4 suggestions (2 accepted), 1 to review"; accepted ones stay in the suggestions. */
+  summary: (fixed: number, suggestions: number, review: number, accepted = 0) =>
+    `${fixed} fixed, ${suggestions} ${suggestions === 1 ? "suggestion" : "suggestions"}${accepted > 0 ? ` (${accepted} accepted)` : ""}, ${review} to review`,
 } as const;

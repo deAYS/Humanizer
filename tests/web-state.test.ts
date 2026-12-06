@@ -203,17 +203,26 @@ describe("acceptRuleSuggestions", () => {
 });
 
 describe("counts and pendingSuggestions", () => {
-  it("counts applied edits, open suggestions and flags to review", () => {
+  it("counts findings by kind, with accepted suggestions still under suggestions", () => {
     const s = createState(TEXT, rules);
-    expect(counts(s, result(s))).toEqual({ fixed: 1, suggestions: 2, review: 1 });
+    expect(counts(s, result(s))).toEqual({ fixed: 1, suggestions: 2, accepted: 0, review: 1 });
     expect(pendingSuggestions(s, result(s))).toEqual(["sug-b@6", "sug-c@8"]);
 
     const all = acceptAllSuggestions(s);
-    // sug-c is blocked: chosen, but not in the output, so it still counts as open.
-    expect(counts(all, result(all))).toEqual({ fixed: 2, suggestions: 1, review: 1 });
+    // sug-c is blocked: chosen, but not in the output, so it is not counted as accepted.
+    expect(counts(all, result(all))).toEqual({ fixed: 1, suggestions: 2, accepted: 1, review: 1 });
     expect(pendingSuggestions(all, result(all))).toEqual([]);
 
     const quiet = ignore(ignore(s, "flag-d@17"), "sug-c@8");
-    expect(counts(quiet, result(quiet))).toEqual({ fixed: 1, suggestions: 1, review: 0 });
+    expect(counts(quiet, result(quiet))).toEqual({
+      fixed: 1,
+      suggestions: 1,
+      accepted: 0,
+      review: 0,
+    });
+
+    // A fix that was undone is no longer counted as fixed.
+    const undone = toggle(s, "fix-a@0");
+    expect(counts(undone, result(undone)).fixed).toBe(0);
   });
 });

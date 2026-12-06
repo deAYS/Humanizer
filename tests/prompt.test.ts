@@ -5,7 +5,10 @@ import { copyTexts, PROMPT_INTRO, rewritePrompt } from "../src/web/prompt.ts";
 import { SAMPLE } from "../src/web/sample.ts";
 import { acceptAllSuggestions, createState, ignore, result, toggle } from "../src/web/state.ts";
 
-const summary = (id: string) => rules.find((r) => r.id === id)?.summary as string;
+const ATTRIBUTION = "This credits a claim to unnamed experts or sources the reader cannot check.";
+const SIGNIFICANCE = "This phrase tells the reader something is important instead of showing why.";
+const DELVE = '"delve into" is a word chatbots overuse, and a plainer word says the same.';
+const SERVES_AS = '"Serves as" is a roundabout way to say "is".';
 
 function promptFor(text: string) {
   const a = analyze(text, rules);
@@ -18,9 +21,25 @@ describe("rewritePrompt", () => {
     expect(promptFor("")).toBe("");
   });
 
-  it("quotes the sentence a flag sits in, with the rule summary", () => {
+  it("quotes the sentence a flag sits in, with the finding's own message", () => {
     expect(promptFor("Experts say the bridge is old. The river is wide.")).toBe(
-      `${PROMPT_INTRO}\n\n1. "Experts say the bridge is old."\n   Problem: ${summary("vague-attribution")}`,
+      `${PROMPT_INTRO}\n\n1. "Experts say the bridge is old."\n   Problem: ${ATTRIBUTION}`,
+    );
+  });
+
+  it("names the words in each problem, not the rule's general summary", () => {
+    const out = promptFor("We will delve into the plan. The plan serves as a guide.");
+    expect(out).toContain(`Problem: ${DELVE}`);
+    expect(out).toContain(`Problem: ${SERVES_AS}`);
+    for (const id of ["ai-vocabulary", "copula-avoidance"]) {
+      const summary = rules.find((r) => r.id === id)?.summary as string;
+      expect(out).not.toContain(summary);
+    }
+  });
+
+  it("lists a repeated message once per sentence", () => {
+    expect(promptFor("The plan serves as a guide and serves as a map.")).toBe(
+      `${PROMPT_INTRO}\n\n1. "The plan serves as a guide and serves as a map."\n   Problem: ${SERVES_AS}`,
     );
   });
 
@@ -34,11 +53,9 @@ describe("rewritePrompt", () => {
     const text = "We will delve into the plan. The plan serves as a guide for the team.";
     const s = createState(text);
     const both = rewritePrompt(s.analysis, result(s), s.ignored);
+    expect(both).toContain(`1. "We will delve into the plan."\n   Problem: ${DELVE}`);
     expect(both).toContain(
-      `1. "We will delve into the plan."\n   Problem: ${summary("ai-vocabulary")}`,
-    );
-    expect(both).toContain(
-      `2. "The plan serves as a guide for the team."\n   Problem: ${summary("copula-avoidance")}`,
+      `2. "The plan serves as a guide for the team."\n   Problem: ${SERVES_AS}`,
     );
 
     const accepted = toggle(s, "ai-vocabulary@8", 0);
@@ -53,7 +70,7 @@ describe("rewritePrompt", () => {
   it("gives one entry per sentence, with each problem on its own line", () => {
     const out = promptFor("The museum serves as a testament to the city. It opened in 1932.");
     expect(out).toBe(
-      `${PROMPT_INTRO}\n\n1. "The museum serves as a testament to the city."\n   Problem: ${summary("copula-avoidance")}\n   Problem: ${summary("inflated-significance")}`,
+      `${PROMPT_INTRO}\n\n1. "The museum serves as a testament to the city."\n   Problem: ${SERVES_AS}\n   Problem: ${SIGNIFICANCE}`,
     );
   });
 
@@ -64,7 +81,7 @@ describe("rewritePrompt", () => {
       0,
     );
     expect(rewritePrompt(s.analysis, result(s), s.ignored)).toBe(
-      `${PROMPT_INTRO}\n\n1. "The museum is a testament to the city."\n   Problem: ${summary("inflated-significance")}`,
+      `${PROMPT_INTRO}\n\n1. "The museum is a testament to the city."\n   Problem: ${SIGNIFICANCE}`,
     );
   });
 
