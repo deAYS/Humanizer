@@ -29,7 +29,7 @@ Each rule has its own page with examples: https://deays.github.io/Humanizer/rule
 ## What it does not do
 
 - It does not judge who wrote a text. It looks for habits, and people have them too.
-- It will not get text past AI detectors, and it is not built to. Detectors measure statistics these rules do not touch.
+- It will not get text past AI detectors, and it is not built to. Detectors look at statistical features that these rules are not designed to change.
 - It does not rewrite your text with a language model. Every change comes from a rule you can read.
 
 If you want a chatbot to do the rewriting, the page has a **Copy rewrite prompt** button. It builds a prompt listing each flagged sentence and what is wrong with it.
@@ -56,14 +56,16 @@ cat draft.txt | humanizer --fix
 ```
 
 ```powershell
-Get-Content draft.txt | humanizer --fix
+humanizer --fix draft.txt
 ```
+
+In Windows PowerShell 5.1, pass the file name instead of piping, because piping drops characters such as em dashes.
 
 With `--fix`, the cleaned text goes to standard output and the report to standard error, so the output can be piped or redirected.
 
 ## How it works
 
-The engine first marks text no rule may touch: fenced, indented and inline code, URLs, email addresses and front matter. It then splits the rest into paragraphs and sentences, runs every rule, and returns findings with exact character offsets. Applying a set of edits is one pass over the original text, so the result and the change view always agree. A fix that falls inside quotation marks is downgraded to a suggestion.
+The engine first marks text no rule may touch: fenced and inline code, indented code blocks after a blank line, URLs, email addresses and front matter. It then splits the rest into paragraphs and sentences, runs every rule, and returns findings with exact character offsets. Applying a set of edits is one pass over the original text, so the result and the change view always agree. A fix that falls inside quotation marks is downgraded to a suggestion.
 
 Each rule is data plus a small detector, and its examples double as its tests. See [CONTRIBUTING.md](CONTRIBUTING.md) to add or tune one, and [docs/design.md](docs/design.md) for the decisions behind the project.
 

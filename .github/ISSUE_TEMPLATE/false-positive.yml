@@ -14,7 +14,7 @@ body:
     id: rule
     attributes:
       label: Rule
-      description: The rule name or id shown next to the finding, for example "copula-avoidance".
+      description: The rule name shown next to the finding, for example "Serves as" for "is".
     validations:
       required: true
   - type: textarea

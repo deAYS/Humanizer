@@ -17,7 +17,7 @@ People who use it:
 ## What it is not
 
 - It is not a detector. It does not say whether a person or a model wrote the text.
-- It does not promise to get text past AI detectors, and the site says so near the top. Detectors measure statistics this tool does not touch.
+- It does not promise to get text past AI detectors, and the site says so near the top. Detectors look at statistical features that this tool is not designed to change.
 - It does not rewrite text with a language model. Every change comes from a rule a person can read.
 
 Anti-goals, things that would make the project a failure even if the code works:
