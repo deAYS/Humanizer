@@ -1,0 +1,55 @@
+{
+  "name": "humanizer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finds the writing patterns that make text read as machine-written, fixes the safe ones, and flags the rest. Runs in the browser or from the command line.",
+  "keywords": [
+    "ai humanizer",
+    "humanize ai text",
+    "ai writing patterns",
+    "signs of ai writing",
+    "prose linter",
+    "chatgpt"
+  ],
+  "homepage": "https://deays.github.io/Humanizer/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deAYS/Humanizer.git"
+  },
+  "bugs": "https://github.com/deAYS/Humanizer/issues",
+  "license": "MIT",
+  "author": "deAYS",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "humanizer": "lib/cli/main.js"
+  },
+  "exports": {
+    ".": "./lib/core/index.js"
+  },
+  "files": [
+    "lib",
+    "LICENSE",
+    "src/rules/LICENSE"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:cli": "tsc -p tsconfig.cli.json",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "vitest run --passWithNoTests",
+    "prepare": "npm run build:cli"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
