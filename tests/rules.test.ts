@@ -226,8 +226,19 @@ describe("review probes", () => {
       expect(acceptingAll(text, "em-dash"), text).toBe(expected);
     }
     const pair = analyze(`The bridge ${EM_DASH} now closed ${EM_DASH} was red.`, [byId("em-dash")]);
-    const parens = pair.findings.map((f) => ({ findingId: f.id, optionIndex: 1 }));
-    expect(apply(pair, parens).text).toBe("The bridge, now closed, was red.");
+    expect(pair.findings).toHaveLength(1);
+    const commas = pair.findings.map((f) => ({ findingId: f.id, optionIndex: 1 }));
+    expect(apply(pair, commas).text).toBe("The bridge, now closed, was red.");
+    const tool = analyze(`The tool ${EM_DASH} it's free ${EM_DASH} works offline.`, [
+      byId("em-dash"),
+    ]);
+    expect(tool.findings).toHaveLength(1);
+    expect(
+      apply(
+        tool,
+        tool.findings.map((f) => ({ findingId: f.id, optionIndex: 1 })),
+      ).text,
+    ).toBe("The tool, it's free, works offline.");
   });
 
   it("does not cut a trailing -ing clause joined to a main clause by a conjunction", () => {

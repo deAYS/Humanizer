@@ -16,14 +16,12 @@ const SUBJECT = /^(?:i|we|you|he|she|it|they|this|that|these|those|there)$/i;
 const SHORT_PHRASE_WORDS = 4;
 const TRAILING = /[\s.!?"'”’)\]]+$/u;
 
-type Choice = "comma" | "period" | "colon" | "paren-open" | "paren-close";
+type Choice = "comma" | "period" | "colon";
 
 const OPTIONS: Record<Choice, { label: string; replacement: string; capitalizeNext?: boolean }> = {
   comma: { label: "comma", replacement: ", " },
   period: { label: "period", replacement: ". ", capitalizeNext: true },
   colon: { label: "colon", replacement: ": " },
-  "paren-open": { label: "parentheses", replacement: " (" },
-  "paren-close": { label: "parentheses", replacement: ") " },
 };
 
 const MESSAGES = {
@@ -88,18 +86,17 @@ function detectDashes(model: TextModel): Draft[] {
   for (const dashes of groups.values()) {
     const [first, second] = dashes;
     if (dashes.length === 2 && first && second) {
-      drafts.push(
-        {
-          span: first,
-          message: MESSAGES.pair,
-          options: options(first, ["paren-open", "comma"]),
-        },
-        {
-          span: second,
-          message: MESSAGES.pair,
-          options: options(second, ["paren-close", "comma"]),
-        },
-      );
+      // One finding for the whole pair, so accepting it can never leave a lone parenthesis.
+      const span = { start: first.start, end: second.end };
+      const inner = text.slice(first.end, second.start);
+      drafts.push({
+        span,
+        message: MESSAGES.pair,
+        options: [
+          { label: "parentheses", edit: replaceSpan(span, ` (${inner}) `) },
+          { label: "commas", edit: replaceSpan(span, `, ${inner}, `) },
+        ],
+      });
       continue;
     }
     const sentenceEnd = sentenceAt(model, (first as Span).start)?.end ?? text.length;
