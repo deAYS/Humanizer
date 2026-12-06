@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!.cache", "!.plans", "!dist", "!lib"]
+    "includes": ["**", "!dist", "!lib"]
   },
   "formatter": {
     "enabled": true,
