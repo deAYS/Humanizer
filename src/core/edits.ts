@@ -28,32 +28,20 @@ export function removeSpan(text: string, span: Span, opts?: { capitalizeNext?: b
 }
 
 /**
- * Removes a sentence. Inside a paragraph it takes the whitespace after it, or before it when it
- * is the last one. An only sentence takes its whole paragraph and one line break run with it.
+ * Removes a sentence. Inside a paragraph the edit is just the sentence; an only sentence takes
+ * its whole paragraph, block marker included. The edit takes no whitespace: apply collapses the
+ * gap it leaves (see collapseGap), so removals of neighbouring sentences or paragraphs touch but
+ * never overlap. Applied by hand without that collapse, the edit leaves a double space or an
+ * extra blank line behind.
  */
 export function removeSentence(model: TextModel, s: Sentence): Edit {
   const i = indexAt(model.sentences, s.start);
   if (i === -1) throw new Error("removeSentence was given a sentence that is not in the model.");
   const prev = model.sentences[i - 1];
   const next = model.sentences[i + 1];
-  if (next && next.paragraph === s.paragraph)
-    return { start: s.start, end: next.start, replacement: "" };
-  if (prev && prev.paragraph === s.paragraph)
-    return { start: prev.end, end: s.end, replacement: "" };
-
-  const { text } = model;
-  const p = model.paragraphs[s.paragraph] ?? s;
-  let left = p.start;
-  while (left > 0 && isGap(text[left - 1] as string)) left--;
-  let right = p.end;
-  while (right < text.length && isGap(text[right] as string)) right++;
-  const { trimLeft, skipRight } = collapseGap(
-    text.slice(left, p.start),
-    left === 0,
-    text.slice(p.end, right),
-    right === text.length,
-  );
-  return { start: p.start - trimLeft, end: p.end + skipRight, replacement: "" };
+  const alone = prev?.paragraph !== s.paragraph && next?.paragraph !== s.paragraph;
+  const span = alone ? (model.paragraphs[s.paragraph] ?? s) : s;
+  return { start: span.start, end: span.end, replacement: "" };
 }
 
 /** Whitespace that collapsing may remove: spaces, tabs and line breaks. */

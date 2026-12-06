@@ -105,11 +105,19 @@ interface Chosen {
   index: number;
 }
 
-/** Segments while applying; `cap` marks a place to capitalize after and `from` maps back to the input. */
-type Piece =
-  | { type: "same"; text: string; from: number }
-  | { type: "del" | "ins"; text: string; findingId: string }
-  | { type: "cap" };
+/**
+ * Untouched input while applying. `from` maps back to the input; `cuts` is trailing whitespace a
+ * later deletion took, in text order, shown as deletions right after `text`.
+ */
+interface SamePiece {
+  type: "same";
+  text: string;
+  from: number;
+  cuts: { text: string; findingId: string }[];
+}
+
+/** Segments while applying; `cap` marks a place to capitalize after. */
+type Piece = SamePiece | { type: "del" | "ins"; text: string; findingId: string } | { type: "cap" };
 
 function resolveChoices(analysis: Analysis, choices: readonly Choice[]): Chosen[] {
   const indexById = new Map(analysis.findings.map((f, i) => [f.id, i]));
@@ -129,31 +137,60 @@ function resolveChoices(analysis: Analysis, choices: readonly Choice[]): Chosen[
   );
 }
 
-/** The whitespace run at the end of the output so far, and whether it reaches the start. */
-function outputTail(pieces: Piece[]): { ws: string; atStart: boolean } {
-  let ws = "";
-  for (let i = pieces.length - 1; i >= 0; i--) {
-    const p = pieces[i] as Piece;
-    if (p.type === "del" || p.type === "cap") continue;
-    if (p.type === "ins") return { ws, atStart: false };
-    let j = p.text.length;
-    while (j > 0 && isGap(p.text[j - 1] as string)) j--;
-    ws = p.text.slice(j) + ws;
-    if (j > 0) return { ws, atStart: false };
-  }
-  return { ws, atStart: true };
-}
+/**
+ * The pieces of the output so far, plus its trailing whitespace kept up to date as pieces are
+ * pushed and trimmed, so a deletion never rescans the output.
+ */
+class Output {
+  readonly pieces: Piece[] = [];
+  /** The whitespace run at the end of the output. */
+  ws = "";
+  /** Whether that run reaches the start of the output. */
+  atStart = true;
+  /** The `same` pieces holding `ws`, in order; only the first may hold more than whitespace. */
+  private holders: SamePiece[] = [];
 
-/** Moves the last `n` output characters, all whitespace in `same` pieces, into deletions. */
-function trimTail(pieces: Piece[], n: number, findingId: string): void {
-  for (let i = pieces.length - 1; i >= 0 && n > 0; i--) {
-    const p = pieces[i] as Piece;
-    if (p.type !== "same") continue;
-    const take = Math.min(n, p.text.length);
-    const cut = p.text.slice(p.text.length - take);
-    p.text = p.text.slice(0, p.text.length - take);
-    pieces.splice(i + 1, 0, { type: "del", text: cut, findingId });
-    n -= take;
+  same(text: string, from: number): void {
+    const p: SamePiece = { type: "same", text, from, cuts: [] };
+    this.pieces.push(p);
+    let j = text.length;
+    while (j > 0 && isGap(text[j - 1] as string)) j--;
+    if (j > 0) {
+      this.ws = text.slice(j);
+      this.atStart = false;
+      this.holders = [p];
+    } else {
+      this.ws += text;
+      this.holders.push(p);
+    }
+  }
+
+  ins(text: string, findingId: string): void {
+    this.pieces.push({ type: "ins", text, findingId });
+    this.ws = "";
+    this.atStart = false;
+    this.holders = [];
+  }
+
+  del(text: string, findingId: string): void {
+    this.pieces.push({ type: "del", text, findingId });
+  }
+
+  cap(): void {
+    this.pieces.push({ type: "cap" });
+  }
+
+  /** Moves the last `n` output characters, all within `ws`, into deletions. */
+  trim(n: number, findingId: string): void {
+    this.ws = this.ws.slice(0, this.ws.length - n);
+    while (n > 0) {
+      const p = this.holders.at(-1) as SamePiece;
+      const take = Math.min(n, p.text.length);
+      p.cuts.unshift({ text: p.text.slice(p.text.length - take), findingId });
+      p.text = p.text.slice(0, p.text.length - take);
+      if (p.text === "") this.holders.pop();
+      n -= take;
+    }
   }
 }
 
@@ -177,21 +214,25 @@ function capitalizeAfter(pieces: Piece[], at: number, model: TextModel): void {
 
 function toSegments(pieces: Piece[]): Segment[] {
   const segments: Segment[] = [];
-  for (const p of pieces) {
-    if (p.type === "cap" || p.text === "") continue;
+  const add = (type: Segment["type"], text: string, findingId?: string) => {
+    if (text === "") return;
     const last = segments.at(-1);
-    if (p.type === "same") {
-      if (last?.type === "same") last.text += p.text;
-      else segments.push({ type: "same", text: p.text });
-    } else if (
-      last &&
-      last.type !== "same" &&
-      last.type === p.type &&
-      last.findingId === p.findingId
-    ) {
-      last.text += p.text;
+    if (type === "same" || findingId === undefined) {
+      if (last?.type === "same") last.text += text;
+      else segments.push({ type: "same", text });
+    } else if (last && last.type === type && last.findingId === findingId) {
+      last.text += text;
     } else {
-      segments.push({ type: p.type, text: p.text, findingId: p.findingId });
+      segments.push({ type, text, findingId });
+    }
+  };
+  for (const p of pieces) {
+    if (p.type === "cap") continue;
+    if (p.type === "same") {
+      add("same", p.text);
+      for (const cut of p.cuts) add("del", cut.text, cut.findingId);
+    } else {
+      add(p.type, p.text, p.findingId);
     }
   }
   return segments;
@@ -225,30 +266,27 @@ export function apply(analysis: Analysis, choices: readonly Choice[]): ApplyResu
   }
 
   // Step 3, with step 5 folded in: a deletion also takes the whitespace it would strand.
-  const pieces: Piece[] = [];
+  const out = new Output();
   let cursor = 0;
   for (let k = 0; k < applied.length; k++) {
     const { id, edit } = applied[k] as Chosen;
-    if (edit.start > cursor) {
-      pieces.push({ type: "same", text: text.slice(cursor, edit.start), from: cursor });
-    }
+    if (edit.start > cursor) out.same(text.slice(cursor, edit.start), cursor);
     let end = edit.end;
     if (edit.replacement === "" && edit.end > edit.start) {
       const bound = applied[k + 1]?.edit.start ?? text.length;
       let r = edit.end;
       while (r < bound && isGap(text[r] as string)) r++;
-      const tail = outputTail(pieces);
-      const gap = collapseGap(tail.ws, tail.atStart, text.slice(edit.end, r), r === text.length);
-      trimTail(pieces, gap.trimLeft, id);
+      const gap = collapseGap(out.ws, out.atStart, text.slice(edit.end, r), r === text.length);
+      out.trim(gap.trimLeft, id);
       end += gap.skipRight;
     }
-    if (end > edit.start)
-      pieces.push({ type: "del", text: text.slice(edit.start, end), findingId: id });
-    if (edit.replacement) pieces.push({ type: "ins", text: edit.replacement, findingId: id });
-    if (edit.capitalizeNext) pieces.push({ type: "cap" });
+    if (end > edit.start) out.del(text.slice(edit.start, end), id);
+    if (edit.replacement) out.ins(edit.replacement, id);
+    if (edit.capitalizeNext) out.cap();
     cursor = end;
   }
-  if (cursor < text.length) pieces.push({ type: "same", text: text.slice(cursor), from: cursor });
+  if (cursor < text.length) out.same(text.slice(cursor), cursor);
+  const { pieces } = out;
 
   // Step 4. The model is only needed to keep protected text unchanged.
   let model: TextModel | undefined;

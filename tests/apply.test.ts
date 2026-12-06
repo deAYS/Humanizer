@@ -240,6 +240,22 @@ describe("apply", () => {
     ];
     expect(() => apply(analysis, twice)).toThrow(/twice/);
   });
+
+  it("stays fast when the output so far is only whitespace", () => {
+    const text = "x ".repeat(100_000);
+    const findings = [];
+    for (let i = 0; i < text.length; i += 2) {
+      const span = { start: i, end: i + 1 };
+      findings.push(finding(`x@${i}`, "fix", text, span, replaceSpan(span, "")));
+    }
+    const analysis = { text, findings };
+    const choices = chooseAll(analysis);
+    const startedAt = performance.now();
+    const result = apply(analysis, choices);
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+    expect(result.text).toBe("");
+    expect(result.blocked).toEqual([]);
+  });
 });
 
 describe("removeSentence", () => {
@@ -291,13 +307,20 @@ describe("removeSentence", () => {
     expect(without("Tail here.")).toBe("First one. Middle one. Last one.\n\nOnly one.");
   });
 
-  it("returns plain edits against the original text", () => {
+  it("returns the sentence inside a paragraph and the paragraph for an only sentence", () => {
     const model = buildModel(text);
-    const [first, , last, only] = model.sentences;
-    if (!first || !last || !only) throw new Error("expected five sentences");
-    expect(removeSentence(model, first)).toEqual({ start: 0, end: 11, replacement: "" });
-    expect(removeSentence(model, last)).toEqual({ start: 22, end: 32, replacement: "" });
-    expect(removeSentence(model, only)).toEqual({ start: 34, end: 45, replacement: "" });
+    const [first, middle, last, only] = model.sentences;
+    if (!first || !middle || !last || !only) throw new Error("expected five sentences");
+    expect(removeSentence(model, first)).toEqual({ start: 0, end: 10, replacement: "" });
+    expect(removeSentence(model, middle)).toEqual({ start: 11, end: 22, replacement: "" });
+    expect(removeSentence(model, last)).toEqual({ start: 23, end: 32, replacement: "" });
+    expect(removeSentence(model, only)).toEqual({ start: 34, end: 43, replacement: "" });
+
+    const list = "- a\n- b\n\nNext.";
+    const item = buildModel(list);
+    const b = item.sentences[1];
+    if (!b) throw new Error("expected a sentence");
+    expect(removeSentence(item, b)).toEqual({ start: 4, end: 7, replacement: "" });
   });
 
   it("keeps the blank line after a removed list item", () => {
@@ -305,8 +328,59 @@ describe("removeSentence", () => {
     const model = buildModel(list);
     const b = model.sentences[1];
     if (!b) throw new Error("expected a sentence");
-    const edit = removeSentence(model, b);
-    expect(list.slice(0, edit.start) + list.slice(edit.end)).toBe("- a\n\nNext.");
+    const analysis = {
+      text: list,
+      findings: [finding("b", "fix", list, b, removeSentence(model, b))],
+    };
+    expect(apply(analysis, chooseAll(analysis)).text).toBe("- a\n\nNext.");
+  });
+
+  /** Removes the sentences at `indexes` from `text` through apply. */
+  function removeAt(text: string, indexes: number[]) {
+    const model = buildModel(text);
+    const findings = indexes.map((i) => {
+      const s = model.sentences[i];
+      if (!s) throw new Error(`no sentence ${i} in ${JSON.stringify(text)}`);
+      return finding(`cut${i}`, "fix", text, s, removeSentence(model, s));
+    });
+    const analysis = { text, findings };
+    return apply(analysis, chooseAll(analysis));
+  }
+
+  it("removes neighbouring sentences and paragraphs without blocking each other", () => {
+    const sentences = ["Here it is.", "I hope this helps!", "Let me know if you need more."];
+    const removals = [
+      [0, 1],
+      [1, 2],
+      [0, 1, 2],
+    ];
+    for (const sep of [" ", "\n", "\r\n", "\n\n", "\r\n\r\n"]) {
+      const eol = sep.includes("\r") ? "\r\n" : "\n";
+      for (const end of ["", eol]) {
+        const text = sentences.join(sep) + end;
+        expect(buildModel(text).sentences).toHaveLength(3);
+        for (const indexes of removals) {
+          const kept = sentences.filter((_, i) => !indexes.includes(i));
+          const result = removeAt(text, indexes);
+          const label = `${JSON.stringify(text)} minus ${indexes.join(",")}`;
+          expect(result.blocked, label).toEqual([]);
+          expect(result.applied, label).toHaveLength(indexes.length);
+          expect(result.text, label).toBe(kept.length > 0 ? kept.join(sep) + end : "");
+        }
+      }
+    }
+  });
+
+  it("removes every sentence of a paragraph, and neighbours across a paragraph break", () => {
+    const all = removeAt("One. Two. Three.", [0, 1, 2]);
+    expect(all.blocked).toEqual([]);
+    expect(all.text).toBe("");
+
+    for (const eol of ["\n", "\r\n"]) {
+      const across = removeAt(`A one. B two.${eol}${eol}C three. D four.`, [1, 2]);
+      expect(across.blocked).toEqual([]);
+      expect(across.text).toBe(`A one.${eol}${eol}D four.`);
+    }
   });
 });
 
