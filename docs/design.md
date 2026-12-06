@@ -87,7 +87,7 @@ Input is treated as plain text that may contain Markdown. Output keeps the Markd
 
 Before any rule runs, the engine marks protected spans, which no rule reads or edits:
 
-- fenced code blocks and inline code
+- fenced code blocks, indented code blocks (four spaces or a tab after a blank line, unless they carry on a list item) and inline code
 - URLs and email addresses (one rule may remove tracking parameters such as `utm_source=chatgpt.com`; it is the only rule allowed inside a URL)
 - YAML front matter at the start of the text
 

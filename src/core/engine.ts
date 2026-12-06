@@ -195,6 +195,26 @@ class Output {
 }
 
 const SKIP_BEFORE_CAPITAL = /[\s"'“‘([*_]/u;
+const WORD_PART = /^[\p{L}\p{M}\p{N}]*/u;
+
+/** The word in the output that starts at `pieces[i].text[j]`, read across later pieces. */
+function wordAt(pieces: Piece[], i: number, j: number): string {
+  let word = "";
+  for (let k = i; k < pieces.length; k++) {
+    const p = pieces[k] as Piece;
+    if (p.type === "del" || p.type === "cap") continue;
+    const rest = p.text.slice(k === i ? j : 0);
+    const part = (WORD_PART.exec(rest) as RegExpExecArray)[0];
+    word += part;
+    if (part.length < rest.length) break;
+  }
+  return word;
+}
+
+/** A word such as "eBay" or "iPhone", whose lower-case start is part of its spelling. */
+function isMixedCase(word: string): boolean {
+  return /^\p{Ll}/u.test(word) && /\p{Lu}/u.test(word.slice(1));
+}
 
 function capitalizeAfter(pieces: Piece[], at: number, model: TextModel): void {
   for (let i = at + 1; i < pieces.length; i++) {
@@ -206,7 +226,9 @@ function capitalizeAfter(pieces: Piece[], at: number, model: TextModel): void {
       const upper = ch.toUpperCase();
       const isProtected =
         p.type === "same" && overlapsProtected(model, { start: p.from + j, end: p.from + j + 1 });
-      if (upper !== ch && !isProtected) p.text = p.text.slice(0, j) + upper + p.text.slice(j + 1);
+      if (upper !== ch && !isProtected && !isMixedCase(wordAt(pieces, i, j))) {
+        p.text = p.text.slice(0, j) + upper + p.text.slice(j + 1);
+      }
       return;
     }
   }

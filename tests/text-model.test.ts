@@ -84,6 +84,41 @@ describe("protected spans", () => {
     const [span] = buildModel(text).protected;
     expect(text.slice(span?.start, span?.end)).toBe("~~~ a`b\ncode\n~~~");
   });
+
+  it("marks an indented code block after a blank line or at the start", () => {
+    const text = "Run this:\n\n    let a = 1.\n\n\tlet b = 2.\n    let c = 3.\n\nAfter.";
+    const model = buildModel(text);
+    expect(slices(text, model.protected)).toEqual([
+      "    let a = 1.\n\n\tlet b = 2.\n    let c = 3.",
+    ]);
+    expect(slices(text, model.paragraphs)).toEqual(["Run this:", "After."]);
+    expect(slices("    code();\nText.", buildModel("    code();\nText.").protected)).toEqual([
+      "    code();",
+    ]);
+  });
+
+  it("does not mark indented lines that carry on a paragraph or a list item", () => {
+    for (const text of [
+      "Text goes on\n    on an indented line.",
+      "- item\n\n    more of the item.",
+      "1. Step one\n   still step one\n\n    more of step one.",
+      "- item\n\n  More.\n\n    Still the item.",
+    ]) {
+      expect(buildModel(text).protected, JSON.stringify(text)).toEqual([]);
+    }
+  });
+
+  it("still reads an indented list marker as a nested list item", () => {
+    const text = "Intro.\n\n    - nested item\n    - another one";
+    const model = buildModel(text);
+    expect(model.protected).toEqual([]);
+    expect(model.paragraphs.map((p) => p.kind)).toEqual(["text", "list-item", "list-item"]);
+  });
+
+  it("marks indented code again once a paragraph closes the list", () => {
+    const text = "- item\n\nA paragraph.\n\n    code();";
+    expect(slices(text, buildModel(text).protected)).toEqual(["    code();"]);
+  });
 });
 
 describe("paragraphs", () => {

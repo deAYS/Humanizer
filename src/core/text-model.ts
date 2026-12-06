@@ -12,6 +12,11 @@ const URL = /(?:https?:\/\/|www\.)\S+/gi;
 const EMAIL_LOCAL = /^[A-Za-z0-9._%+-]$/;
 const EMAIL_DOMAIN = /[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/y;
 const BLOCK_MARKER = /^[ \t]*(?:([-*+] |\d{1,9}[.)] )|(#{1,6} )|(> ))/;
+const LIST_MARKER = /^[ \t]*(?:[-*+] |\d{1,9}[.)] )/;
+/** Four spaces or a tab: an indented code block, unless it carries on a list item. */
+const INDENTED = /^(?: {4}| {0,3}\t)/;
+/** Text indented under a list item, which keeps the item open. */
+const INDENTED_ITEM = /^(?: {2,}|\t)/;
 const UPPERCASE_START = /^[\p{Lu}\p{Nd}"'“‘]/u;
 const CLOSERS = "\"'”’)]}";
 
@@ -86,7 +91,10 @@ export function mergeSpans(spans: readonly Span[]): Span[] {
   return merged;
 }
 
-/** Scans lines once: finds fenced code and front matter, collects the lines left for prose. */
+/**
+ * Scans lines once: finds fenced code, indented code and front matter, collects the lines left
+ * for prose.
+ */
 function scanBlocks(text: string, lines: Line[]) {
   const protectedSpans: Span[] = [];
   const proseLines: Line[] = [];
@@ -104,9 +112,28 @@ function scanBlocks(text: string, lines: Line[]) {
     }
   }
 
+  // Whether the line before is blank or the start of the text, and whether a list item is open.
+  let afterBlank = true;
+  let inList = false;
   while (i < lines.length) {
     const line = lines[i] as Line;
     const lineText = text.slice(line.start, line.end);
+    const blank = lineText.trim() === "";
+    if (afterBlank && !inList && INDENTED.test(lineText) && !blank && !LIST_MARKER.test(lineText)) {
+      // An indented code block runs to its last indented line; blank lines inside it belong to it.
+      let last = i;
+      for (let j = i + 1; j < lines.length; j++) {
+        const candidate = text.slice((lines[j] as Line).start, (lines[j] as Line).end);
+        if (INDENTED.test(candidate) && candidate.trim() !== "") last = j;
+        else if (candidate.trim() !== "") break;
+      }
+      const end = (lines[last] as Line).end;
+      protectedSpans.push({ start: line.start, end });
+      proseLines.push({ start: end, end });
+      i = last + 1;
+      afterBlank = false;
+      continue;
+    }
     const fence = FENCE.exec(lineText);
     const open = fence?.[1];
     // CommonMark: the info string of a backtick fence may not contain a backtick.
@@ -114,6 +141,11 @@ function scanBlocks(text: string, lines: Line[]) {
     if (!open || badInfo) {
       proseLines.push(line);
       i++;
+      // A list item stays open through blank and indented lines, and through lines that carry
+      // on its text; a paragraph that starts after a blank line closes it.
+      if (LIST_MARKER.test(lineText)) inList = true;
+      else if (!blank && afterBlank && !INDENTED_ITEM.test(lineText)) inList = false;
+      afterBlank = blank;
       continue;
     }
     const marker = open[0] as string;
@@ -133,6 +165,8 @@ function scanBlocks(text: string, lines: Line[]) {
     // An empty line stands in for the block so it ends the paragraph before it.
     proseLines.push({ start: end, end });
     i = next;
+    // A fenced block ends any paragraph, so an indented block may follow it directly.
+    afterBlank = true;
   }
   return { protectedSpans, proseLines };
 }

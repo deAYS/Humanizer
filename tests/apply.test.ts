@@ -154,6 +154,21 @@ describe("apply", () => {
     expect(apply(b, chooseAll(b)).text).toBe("https://x.y/z is up and `code` too.");
   });
 
+  it("does not capitalize a word whose lower-case start is part of its spelling", () => {
+    const cases: [string, string][] = [
+      ["Additionally, eBay grew.", "eBay grew."],
+      ["Additionally, iPhone sales rose.", "iPhone sales rose."],
+      ["Additionally, ebay grew.", "Ebay grew."],
+      ['Additionally, "eBay" grew.', '"eBay" grew.'],
+    ];
+    for (const [text, expected] of cases) {
+      const span = spanOf(text, "Additionally, ");
+      const edit = removeSpan(text, span, { capitalizeNext: true });
+      const a = { text, findings: [finding("a", "fix", text, span, edit)] };
+      expect(apply(a, chooseAll(a)).text, text).toBe(expected);
+    }
+  });
+
   it("marks a flag inside a removed sentence as covered", () => {
     const text = "Keep this. Delve into the rich tapestry. Keep that.";
     const model = buildModel(text);
