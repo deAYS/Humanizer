@@ -263,4 +263,20 @@ describe("lookups", () => {
     expect(performance.now() - t0).toBeLessThan(1000);
     expect(m.protected).toHaveLength(30000);
   });
+
+  it("builds a model of 200 KB of letters with no @ in under a second", () => {
+    const big = "a".repeat(200000);
+    const t0 = performance.now();
+    const m = buildModel(big);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(m.protected).toEqual([]);
+  });
+
+  it("finds email addresses after failed and long candidates", () => {
+    const text = `x@y @@ a@b.c ${"k".repeat(50000)}@example.com jo@ex.org.`;
+    expect(slices(text, buildModel(text).protected)).toEqual([
+      `${"k".repeat(50000)}@example.com`,
+      "jo@ex.org",
+    ]);
+  });
 });

@@ -9,7 +9,8 @@ interface Line {
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const INLINE_CODE = /``(?:(?!``).)+``|`[^`]+`/g;
 const URL = /(?:https?:\/\/|www\.)\S+/gi;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const EMAIL_LOCAL = /^[A-Za-z0-9._%+-]$/;
+const EMAIL_DOMAIN = /[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/y;
 const BLOCK_MARKER = /^[ \t]*(?:([-*+] |\d{1,9}[.)] )|(#{1,6} )|(> ))/;
 const UPPERCASE_START = /^[\p{Lu}\p{Nd}"'“‘]/u;
 const CLOSERS = "\"'”’)]}";
@@ -147,9 +148,31 @@ function inlineSpans(text: string, lines: Line[]): Span[] {
       const url = trimUrl(m[0]);
       spans.push({ start: line.start + m.index, end: line.start + m.index + url.length });
     }
-    for (const m of body.matchAll(EMAIL)) {
-      spans.push({ start: line.start + m.index, end: line.start + m.index + m[0].length });
+    for (const e of emailSpans(body)) {
+      spans.push({ start: line.start + e.start, end: line.start + e.end });
     }
+  }
+  return spans;
+}
+
+/**
+ * Email addresses in `body`. The search starts from each "@" and grows left and right, so a
+ * long run of letters with no "@" costs nothing; a regex tried at every offset would rescan
+ * the run from each one.
+ */
+function emailSpans(body: string): Span[] {
+  const spans: Span[] = [];
+  let lastEnd = 0;
+  for (let at = body.indexOf("@"); at !== -1; at = body.indexOf("@", at + 1)) {
+    if (at < lastEnd) continue;
+    let start = at;
+    while (start > lastEnd && EMAIL_LOCAL.test(body[start - 1] as string)) start--;
+    if (start === at) continue;
+    EMAIL_DOMAIN.lastIndex = at + 1;
+    const m = EMAIL_DOMAIN.exec(body);
+    if (!m) continue;
+    lastEnd = at + 1 + m[0].length;
+    spans.push({ start, end: lastEnd });
   }
   return spans;
 }
