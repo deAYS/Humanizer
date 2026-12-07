@@ -5,14 +5,14 @@ import type { CopyTexts } from "./prompt.ts";
 import { copyTexts } from "./prompt.ts";
 import { renderBarInfo, renderDetails, renderRows, renderText, tagOf } from "./render.ts";
 import { SAMPLE } from "./sample.ts";
-import type { ViewState } from "./state.ts";
+import type { KeptKeys, ViewState } from "./state.ts";
 import {
   acceptAllSuggestions,
   counts,
-  createState,
   ignoreKey,
+  keptKeys,
   pendingSuggestions,
-  preIgnore,
+  recheck,
   result,
 } from "./state.ts";
 import { STRINGS } from "./strings.ts";
@@ -35,7 +35,7 @@ import {
 const LARGE_INPUT = 20_000;
 const COPIED_MS = 2000;
 /** Where the workspace fills the window. Below it the page flows and the phone bar takes over. */
-const oneScreen = window.matchMedia("(min-width: 900px) and (min-height: 600px)");
+const oneScreen = window.matchMedia("(min-width: 900px) and (min-height: 500px)");
 
 function byId<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -56,6 +56,7 @@ const ui = {
   clear: byId<HTMLButtonElement>("clear"),
   changes: byId<HTMLButtonElement>("toggle-changes"),
   input: byId<HTMLTextAreaElement>("input"),
+  inputHint: byId<HTMLElement>("input-hint"),
   output: byId<HTMLDivElement>("output"),
   findings: byId<HTMLElement>("findings"),
   position: byId<HTMLElement>("position"),
@@ -104,8 +105,14 @@ let mode: "edit" | "review" = "edit";
 let filter: Filter = "all";
 let selected: string | null = null;
 let showChanges = false;
-/** Rule and words of every finding the user ignored, kept across re-checks of edited text. */
-const ignoredKeys = new Set<string>();
+/**
+ * Rule and words of every finding the user ignored and every fix they undid, taken when edit mode
+ * begins and applied again when the edited text is checked.
+ */
+let kept: KeptKeys = { ignored: new Map(), reverted: new Map() };
+const keepNothing = () => {
+  kept = { ignored: new Map(), reverted: new Map() };
+};
 /** What review looked like when edit mode began, so leaving without a change restores it. */
 let editBase: { text: string; phase: Phase; selected: string | null } | null = null;
 /** Bumped on every check, so a slow analysis that finishes after a newer one is dropped. */
@@ -190,6 +197,8 @@ function drawText(): void {
   ui.tabReview.setAttribute("aria-pressed", String(!editing));
   ui.textPane.dataset.mode = mode;
   ui.input.hidden = !editing;
+  // The hint is the textarea's description; in review it would be read out on its own.
+  ui.inputHint.hidden = !editing;
   ui.output.hidden = editing;
   ui.loadExample.hidden = !editing;
   ui.clear.hidden = !editing;
@@ -254,6 +263,9 @@ function drawStatus(): void {
   }
   // In edit mode the buttons check the text first, so they only need some text to work on.
   const editing = mode === "edit" && ui.input.value.trim() !== "";
+  const empty = mode === "edit" && !editing;
+  setEnabled(ui.tabReview, !empty, STRINGS.nothingToCheck);
+  setEnabled(ui.clear, ui.input.value !== "", STRINGS.nothingToClear);
   const ready = phase.kind === "ready" && mode === "review";
   const t = ready ? texts : null;
   setEnabled(ui.copyResult, editing || (t !== null && t.text !== ""), STRINGS.nothingToCopy);
@@ -439,6 +451,11 @@ function moveBy(delta: number, focusRow = false): void {
     delta,
   );
   const inList = ui.rows.contains(document.activeElement);
+  if (next !== null && next === selected) {
+    // Already at that end of the list: say so, since nothing else changes.
+    say(ui.announce, delta > 0 ? STRINGS.atLast : STRINGS.atFirst);
+    return;
+  }
   select(next, { text: true, focusRow: focusRow || inList });
 }
 
@@ -513,6 +530,7 @@ function enterEdit(caret?: number): void {
   const ratio = ratioOf(ui.textBody);
   const at = caret ?? selectedOffset() ?? 0;
   const clean = phase.kind === "ready" ? phase.result.text : ui.input.value;
+  if (phase.kind === "ready") kept = keptKeys(phase.view, phase.result);
   editBase = { text: clean, phase, selected };
   mode = "edit";
   draw();
@@ -531,6 +549,8 @@ function finishEdit(): void {
   const text = ui.input.value;
   const hadFocus = document.activeElement === ui.input;
   if (text.trim() === "") {
+    // A slow check of the text before must not come back over the empty box.
+    generation++;
     phase = { kind: "empty" };
     editBase = null;
     draw();
@@ -577,7 +597,7 @@ function check(text: string, prepare?: () => void, after?: () => void): void {
   const run = () => {
     if (mine !== generation) return;
     try {
-      phase = readyPhase(preIgnore(createState(text), ignoredKeys));
+      phase = readyPhase(recheck(text, kept));
       mode = "review";
     } catch (e) {
       phase = { kind: "error", message: messageOf(e) };
@@ -599,7 +619,7 @@ function check(text: string, prepare?: () => void, after?: () => void): void {
 
 /** Starts over with a new text: nothing ignored, the first finding selected and in view. */
 function startWith(text: string): void {
-  ignoredKeys.clear();
+  keepNothing();
   editBase = null;
   filter = "all";
   setInput(text);
@@ -621,9 +641,13 @@ function startWith(text: string): void {
 }
 
 ui.tabEdit.addEventListener("click", () => enterEdit());
-ui.tabReview.addEventListener("click", () => finishEdit());
+ui.tabReview.addEventListener("click", () => {
+  if (isEnabled(ui.tabReview)) finishEdit();
+});
 ui.loadExample.addEventListener("click", () => startWith(SAMPLE));
-ui.clear.addEventListener("click", () => startWith(""));
+ui.clear.addEventListener("click", () => {
+  if (isEnabled(ui.clear)) startWith("");
+});
 
 ui.changes.addEventListener("click", () => {
   showChanges = !showChanges;
@@ -644,7 +668,7 @@ ui.input.addEventListener("input", (event) => {
   const kind = (event as InputEvent).inputType;
   // Pasting or dropping a whole text into the empty box: check it straight away.
   if (emptyBefore && (kind === "insertFromPaste" || kind === "insertFromDrop")) {
-    ignoredKeys.clear();
+    keepNothing();
     editBase = null;
     filter = "all";
     finishEdit();
@@ -655,6 +679,12 @@ ui.input.addEventListener("input", (event) => {
 
 ui.input.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
+  // Escape closes the key list or the copy box first, if one is open, and stays in edit mode.
+  if (event.key === "Escape" && closeInnermost(event.target)) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
     event.preventDefault();
     event.stopPropagation();
@@ -662,20 +692,44 @@ ui.input.addEventListener("keydown", (event) => {
   }
 });
 
+/** Where a double click puts the caret: worked out on the first click, before any redraw. */
+let clickCaret: number | undefined;
+
+/**
+ * Selecting a finding redraws the text: the old selection's removed words go and the new one's
+ * appear, which can move the line under the pointer. Scrolls by the same amount, so the
+ * highlight that was clicked stays where it was.
+ */
+function keepInPlace(ids: string, before: number): void {
+  const now =
+    [...ui.output.querySelectorAll<HTMLElement>("[data-ids]")].find((n) => n.dataset.ids === ids) ??
+    ui.output.querySelector(".sel");
+  if (!now) return;
+  const delta = now.getBoundingClientRect().top - before;
+  if (Math.abs(delta) < 0.5) return;
+  if (isPhoneLayout()) window.scrollBy({ top: delta });
+  else ui.textBody.scrollTop += delta;
+}
+
 ui.output.addEventListener("click", (event) => {
-  // A double click edits the text with the caret there. It is read from the second click: the
-  // first one may have selected a finding and redrawn the text, and a browser sends no dblclick
-  // when the two clicks land on different elements.
+  // A double click edits the text with the caret there. The browser sends no dblclick when the
+  // first click redrew the text, so it is read from the second click, with the caret found on
+  // the first.
   if (event.detail === 2) {
-    enterEdit(caretFromPoint(event.clientX, event.clientY));
+    enterEdit(clickCaret ?? caretFromPoint(event.clientX, event.clientY));
+    clickCaret = undefined;
     return;
   }
+  clickCaret = caretFromPoint(event.clientX, event.clientY);
   const hit = (event.target as Element).closest<HTMLElement>("[data-ids]");
   const ids = hit?.dataset.ids?.split(" ").filter(Boolean) ?? [];
-  if (ids.length === 0) return;
+  if (!hit || ids.length === 0) return;
+  const before = hit.getBoundingClientRect().top;
+  const key = hit.dataset.ids ?? "";
   // A highlight shared by several findings selects the next one on each click.
   const at = selected === null ? -1 : ids.indexOf(selected);
   select(ids[(at + 1) % ids.length] ?? null, { row: true });
+  keepInPlace(key, before);
 });
 
 /* ---- Findings -------------------------------------------------------------------------- */
@@ -749,8 +803,6 @@ function act(row: Row, action: Action): void {
     draw();
     return;
   }
-  if (next.ignored.has(id)) ignoredKeys.add(ignoreKey(row.finding));
-  else ignoredKeys.delete(ignoreKey(row.finding));
   hideFallback();
   phase = readyPhase(next);
   draw();
@@ -781,11 +833,13 @@ ui.acceptAll.addEventListener("click", () => {
   if (!isEnabled(ui.acceptAll)) return;
   if (mode === "edit") finishEdit();
   if (phase.kind !== "ready" || mode !== "review") return;
+  const n = pendingSuggestions(phase.view, phase.result).length;
   const next = acceptAllSuggestions(phase.view);
   if (next === phase.view) return;
   hideFallback();
   phase = readyPhase(next);
   draw();
+  say(ui.announce, STRINGS.acceptedAll(n));
 });
 
 /* ---- Phone bar and sheet --------------------------------------------------------------- */
@@ -983,10 +1037,13 @@ document.addEventListener("keydown", (event) => {
   });
   if (!s) return;
   // Arrow keys move the selection only in the workspace; elsewhere they keep scrolling the page.
+  // On one screen nothing else is in view, so they also work from the page itself. In the flowing
+  // layout the page scrolls, so they need focus inside the workspace.
   if (event.key.startsWith("Arrow")) {
     const t = event.target as Node;
     const inTool = ui.tool.contains(t) || ui.bar.contains(t);
-    const onPage = t === document.body && ui.tool.getBoundingClientRect().bottom > 0;
+    const onPage =
+      !isPhoneLayout() && t === document.body && ui.tool.getBoundingClientRect().bottom > 0;
     if (!inTool && !onPage) return;
   }
   if (run(s)) event.preventDefault();

@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Draft, FindingKind, Rule, Span, TextModel } from "../src/core/index.ts";
+import { SAMPLE } from "../src/web/sample.ts";
+import type { ViewState } from "../src/web/state.ts";
 import {
   acceptAllSuggestions,
   acceptRuleSuggestions,
+  countKeys,
   counts,
   createState,
   ignore,
   ignoreKey,
+  keptKeys,
   numberFindings,
+  outputSpan,
   pendingSuggestions,
   preIgnore,
+  preRevert,
+  recheck,
   result,
   toggle,
 } from "../src/web/state.ts";
@@ -237,7 +244,7 @@ describe("ignoreKey and preIgnore", () => {
   });
 
   it("ignores the same words again after the text moved, and drops their choice", () => {
-    const keys = new Set([ignoreKey({ ruleId: "sug-b", excerpt: "beta" })]);
+    const keys = countKeys([ignoreKey({ ruleId: "sug-b", excerpt: "beta" })]);
     // The same rule over the same words, now further along the text.
     const moved = [
       fakeRule("sug-b", "suggestion", [{ span: { start: 10, end: 14 }, replacements: ["B"] }]),
@@ -250,6 +257,100 @@ describe("ignoreKey and preIgnore", () => {
 
   it("returns the same state when no key matches", () => {
     const s = createState(TEXT, rules);
-    expect(preIgnore(s, new Set(["nope x"]))).toBe(s);
+    expect(preIgnore(s, countKeys(["nope\u0000x"]))).toBe(s);
+  });
+
+  it("ignores only as many matches as were counted", () => {
+    const twice = [
+      fakeRule("flag-x", "flag", [
+        { span: { start: 0, end: 5 } },
+        { span: { start: 11, end: 16 } },
+      ]),
+    ];
+    const s = createState("alpha beta alpha", twice);
+    const key = ignoreKey({ ruleId: "flag-x", excerpt: "alpha" });
+    expect([...preIgnore(s, countKeys([key])).ignored]).toEqual(["flag-x@0"]);
+    expect([...preIgnore(s, countKeys([key, key])).ignored]).toEqual(["flag-x@0", "flag-x@11"]);
+  });
+});
+
+describe("outputSpan", () => {
+  it("maps a span through removed and added words", () => {
+    // fix-a turns "alpha" into "ALPHA"; sug-c turns "ta gamma" into "C".
+    const s = toggle(createState(TEXT, rules), "sug-c@8");
+    const r = result(s);
+    expect(r.text).toBe("ALPHA beC delta");
+    const at = (start: number, end: number) => {
+      const o = outputSpan(r.segments, { start, end });
+      return r.text.slice(o.start, o.end);
+    };
+    expect(at(0, 5)).toBe("ALPHA");
+    expect(at(6, 16)).toBe("beC");
+    expect(at(8, 16)).toBe("C");
+    expect(at(17, 22)).toBe("delta");
+    expect(at(10, 12)).toBe("");
+  });
+
+  it("is the identity with no changes", () => {
+    const r = result(createState(TEXT, []));
+    expect(outputSpan(r.segments, { start: 6, end: 10 })).toEqual({ start: 6, end: 10 });
+  });
+});
+
+describe("keptKeys and recheck", () => {
+  const idOf = (s: ViewState, rule: string) =>
+    s.analysis.findings.find((f) => f.ruleId === rule)?.id ?? "";
+
+  it("keeps an undone fix undone after the text is edited", () => {
+    let s = createState(SAMPLE);
+    s = toggle(s, idOf(s, "chat-opener"));
+    const r = result(s);
+    expect(r.text.startsWith("Great question!")).toBe(true);
+    const again = recheck(`${r.text} Thanks.`, keptKeys(s, r));
+    expect(again.choices.has(idOf(again, "chat-opener"))).toBe(false);
+    expect(result(again).text.startsWith("Great question!")).toBe(true);
+  });
+
+  it("applies fixes again when nothing was undone", () => {
+    const s = createState(SAMPLE);
+    const r = result(s);
+    const again = recheck(`Great question! ${r.text}`, keptKeys(s, r));
+    expect(result(again).text.startsWith("Great question!")).toBe(false);
+  });
+
+  it("keeps an ignore whose words an accepted change rewrote", () => {
+    let s = createState(SAMPLE);
+    s = ignore(s, idOf(s, "inflated-significance"));
+    s = acceptAllSuggestions(s);
+    const r = result(s);
+    expect(r.text).toContain("is a testament to");
+    const again = recheck(`${r.text}\n\nEdited.`, keptKeys(s, r));
+    const id = idOf(again, "inflated-significance");
+    expect(again.analysis.findings.find((f) => f.id === id)?.excerpt).toBe("is a testament to");
+    expect(again.ignored.has(id)).toBe(true);
+  });
+
+  it("counts identical matches, so taking one ignore back keeps the other", () => {
+    const twice = [
+      fakeRule("flag-x", "flag", [
+        { span: { start: 0, end: 5 } },
+        { span: { start: 11, end: 16 } },
+      ]),
+    ];
+    let s = createState("alpha beta alpha", twice);
+    s = ignore(ignore(s, "flag-x@0"), "flag-x@11");
+    s = ignore(s, "flag-x@0");
+    const kept = keptKeys(s, result(s));
+    expect(kept.ignored.get(ignoreKey({ ruleId: "flag-x", excerpt: "alpha" }))).toBe(1);
+    expect(recheck("alpha beta alpha", kept, twice).ignored.size).toBe(1);
+  });
+
+  it("undoes only fixes, and only those not ignored", () => {
+    const s = createState(TEXT, rules);
+    const key = countKeys([ignoreKey({ ruleId: "fix-a", excerpt: "alpha" })]);
+    expect(preRevert(s, key).choices.has("fix-a@0")).toBe(false);
+    expect(preRevert(s, countKeys([ignoreKey({ ruleId: "sug-b", excerpt: "beta" })]))).toBe(s);
+    const ignored = ignore(s, "fix-a@0");
+    expect(preRevert(ignored, key)).toBe(ignored);
   });
 });

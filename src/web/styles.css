@@ -240,8 +240,11 @@ button kbd {
   color: var(--muted);
 }
 
-button:hover {
-  background: var(--hover);
+/* Hover shading only where there is a pointer that hovers: on touch it would stick after a tap. */
+@media (hover: hover) {
+  button:hover {
+    background: var(--hover);
+  }
 }
 
 button:active {
@@ -304,8 +307,10 @@ button.inline {
   content: "[x]";
 }
 
-.check:hover .tick {
-  background: var(--hover);
+@media (hover: hover) {
+  .check:hover .tick {
+    background: var(--hover);
+  }
 }
 
 .check input:focus-visible + .tick {
@@ -352,6 +357,10 @@ button.inline {
 .pane-tools {
   flex: none;
   padding-inline: 1ch;
+}
+
+/* Items on the frame line hide the line behind them. */
+.frame-head > * {
   background: var(--bg);
 }
 
@@ -448,10 +457,12 @@ fieldset {
   text-decoration: none;
 }
 
-.home:hover,
-.site-nav a:hover {
-  background: var(--hover);
-  text-decoration: none;
+@media (hover: hover) {
+  .home:hover,
+  .site-nav a:hover {
+    background: var(--hover);
+    text-decoration: none;
+  }
 }
 
 .theme-toggle .when-dark,
@@ -574,8 +585,10 @@ fieldset {
   text-decoration-color: var(--accent);
 }
 
-.output [data-ids]:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .output [data-ids]:hover {
+    background: var(--hover);
+  }
 }
 
 .output del {
@@ -746,8 +759,10 @@ fieldset {
   color: var(--muted);
 }
 
-.row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .row:hover {
+    background: var(--hover);
+  }
 }
 
 .row[aria-selected="true"] {
@@ -893,16 +908,16 @@ fieldset {
   resize: vertical;
 }
 
-/* The phone bar (shown only below the one-screen layout). */
+/* The phone bar (shown only below the one-screen layout): one line, the matched words cut short
+   with an ellipsis before any button moves. */
 .bar-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0 1ch;
 }
 
 .bar-info {
-  flex: 1 1 12rem;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -911,8 +926,8 @@ fieldset {
 
 .bar-controls {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 1ch;
+  flex: none;
+  gap: 0 0.5ch;
   margin-left: auto;
 }
 
@@ -923,13 +938,13 @@ fieldset {
   border-top: 1px dashed var(--muted);
 }
 
-/* ---- Workspace: one screen, from 900 x 600 ---------------------------------------------- */
+/* ---- Workspace: one screen, from 900 x 500 ---------------------------------------------- */
 
 /*
  * The header, the two panes and the status bar fill the window; the page does not scroll while
  * you work, each pane does. Text on the left gets the room; findings take 40%, from 20 to 36rem.
  */
-@media (min-width: 900px) and (min-height: 600px) {
+@media (min-width: 900px) and (min-height: 500px) {
   .header-row {
     height: var(--header-h);
   }
@@ -964,6 +979,7 @@ fieldset {
       top: calc(var(--target) / -2);
       right: 1ch;
       height: var(--target);
+      background: var(--bg);
     }
   }
 
@@ -1002,16 +1018,23 @@ fieldset {
   }
 }
 
-/* Short windows inside the one-screen range give the list more room. */
-@media (min-width: 900px) and (min-height: 600px) and (max-height: 760px) {
+/* Short windows inside the one-screen range give the list more room; the details scroll. */
+@media (min-width: 900px) and (min-height: 500px) and (max-height: 760px) {
   .details {
     height: 10.5rem;
   }
 }
 
-/* ---- Workspace: flowing, below 900 x 600 ----------------------------------------------- */
+/* A laptop browser at 1280 x 720 leaves about 590px. */
+@media (min-width: 900px) and (min-height: 500px) and (max-height: 640px) {
+  .details {
+    height: 8rem;
+  }
+}
 
-@media not ((min-width: 900px) and (min-height: 600px)) {
+/* ---- Workspace: flowing, below 900 x 500 ----------------------------------------------- */
+
+@media not ((min-width: 900px) and (min-height: 500px)) {
   .workspace {
     display: flex;
     flex-direction: column;
@@ -1349,14 +1372,28 @@ fieldset {
   color: var(--bg);
 }
 
-.footer-row [href]:hover {
-  background: var(--bg);
-  color: var(--text);
-  text-decoration: none;
+@media (hover: hover) {
+  .footer-row [href]:hover {
+    background: var(--bg);
+    color: var(--text);
+    text-decoration: none;
+  }
 }
 
 .footer-row [href]:focus-visible {
   outline-color: var(--bg);
+}
+
+/* On the rule pages, the rules index and 404, the header and footer lines share the content's
+   column, so their left edges line up with it. */
+body:has(> main > .wrap) .header-row {
+  max-width: 76rem;
+  margin-inline: auto;
+}
+
+body:has(> main > .wrap) .footer-row {
+  max-width: calc(76rem - 2 * var(--pad));
+  margin-inline: auto;
 }
 
 /*

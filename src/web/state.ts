@@ -1,4 +1,4 @@
-import type { Analysis, ApplyResult, Finding, Rule } from "../core/index.ts";
+import type { Analysis, ApplyResult, Finding, Rule, Segment, Span } from "../core/index.ts";
 import { analyze, apply } from "../core/index.ts";
 import { rules as allRules } from "../rules/index.ts";
 
@@ -116,9 +116,103 @@ export function ignoreKey(f: Pick<Finding, "ruleId" | "excerpt">): string {
   return `${f.ruleId}\u0000${f.excerpt}`;
 }
 
-/** Ignores every finding whose rule and words match a key, as if the user had ignored it again. */
-export function preIgnore(state: ViewState, keys: ReadonlySet<string>): ViewState {
-  const hits = state.analysis.findings.filter((f) => keys.has(ignoreKey(f)));
+/**
+ * Keys with the number of findings that hold each one. Two ignored matches of the same words count
+ * twice, so taking one of them back leaves the other remembered.
+ */
+export type KeyCounts = Map<string, number>;
+
+export function countKeys(keys: Iterable<string>): KeyCounts {
+  const out: KeyCounts = new Map();
+  for (const k of keys) out.set(k, (out.get(k) ?? 0) + 1);
+  return out;
+}
+
+/**
+ * Where a span of the input lands in the output text. Removed words map to the place they were;
+ * words added inside the span, or right at its end (a replacement), are part of it.
+ */
+export function outputSpan(segments: readonly Segment[], span: Span): Span {
+  let orig = 0;
+  let out = 0;
+  let start: number | undefined;
+  let end: number | undefined;
+  for (const s of segments) {
+    const len = s.text.length;
+    if (s.type === "ins") {
+      if (end !== undefined && orig === span.end) end += len;
+      out += len;
+      continue;
+    }
+    const kept = s.type === "same";
+    if (start === undefined && span.start < orig + len) {
+      start = out + (kept ? Math.max(0, span.start - orig) : 0);
+    }
+    if (start !== undefined && end === undefined && span.end <= orig + len) {
+      end = out + (kept ? Math.max(0, span.end - orig) : 0);
+    }
+    if (end !== undefined && orig + len > span.end) break;
+    orig += len;
+    if (kept) out += len;
+  }
+  start ??= out;
+  end ??= out;
+  return { start, end: Math.max(start, end) };
+}
+
+/** What review remembers across a re-check of edited text. */
+export interface KeptKeys {
+  /** Findings the user ignored. */
+  ignored: KeyCounts;
+  /** Fixes the user undid. */
+  reverted: KeyCounts;
+}
+
+/**
+ * The keys of every ignored finding and every undone fix, for the re-check after an edit. Edit
+ * loads the result, so a finding whose words an accepted change touched is also keyed by its
+ * words as they read in the result ("serves as a testament to" becomes "is a testament to").
+ */
+export function keptKeys(view: ViewState, r: ApplyResult): KeptKeys {
+  const covered = new Set(r.covered);
+  const kept: KeptKeys = { ignored: new Map(), reverted: new Map() };
+  for (const f of view.analysis.findings) {
+    if (covered.has(f.id)) continue;
+    const into = view.ignored.has(f.id)
+      ? kept.ignored
+      : f.kind === "fix" && !view.choices.has(f.id)
+        ? kept.reverted
+        : null;
+    if (!into) continue;
+    const at = outputSpan(r.segments, f.span);
+    const words = r.text.slice(at.start, at.end);
+    const keys = new Set([ignoreKey(f)]);
+    if (words !== "") keys.add(ignoreKey({ ruleId: f.ruleId, excerpt: words }));
+    for (const k of keys) into.set(k, (into.get(k) ?? 0) + 1);
+  }
+  return kept;
+}
+
+/** The findings that match a key, in text order, each key used as many times as it was counted. */
+function matching(
+  state: ViewState,
+  keys: ReadonlyMap<string, number>,
+  skip?: (f: Finding) => boolean,
+): Finding[] {
+  const left = new Map(keys);
+  return state.analysis.findings.filter((f) => {
+    if (skip?.(f)) return false;
+    const k = ignoreKey(f);
+    const n = left.get(k) ?? 0;
+    if (n <= 0) return false;
+    left.set(k, n - 1);
+    return true;
+  });
+}
+
+/** Ignores the findings whose rule and words match a key, as if the user had ignored them again. */
+export function preIgnore(state: ViewState, keys: ReadonlyMap<string, number>): ViewState {
+  const hits = matching(state, keys, (f) => state.ignored.has(f.id));
   if (hits.length === 0) return state;
   const ignored = new Set(state.ignored);
   const choices = new Map(state.choices);
@@ -127,6 +221,28 @@ export function preIgnore(state: ViewState, keys: ReadonlySet<string>): ViewStat
     choices.delete(f.id);
   }
   return { analysis: state.analysis, choices, ignored };
+}
+
+/** Undoes the fixes whose rule and words match a key, as if the user had undone them again. */
+export function preRevert(state: ViewState, keys: ReadonlyMap<string, number>): ViewState {
+  const hits = matching(
+    state,
+    keys,
+    (f) => f.kind !== "fix" || state.ignored.has(f.id) || !state.choices.has(f.id),
+  );
+  if (hits.length === 0) return state;
+  const choices = new Map(state.choices);
+  for (const f of hits) choices.delete(f.id);
+  return { analysis: state.analysis, choices, ignored: state.ignored };
+}
+
+/** A fresh check of edited text with the ignores and undone fixes from before applied again. */
+export function recheck(
+  text: string,
+  kept: KeptKeys,
+  ruleSet: readonly Rule[] = allRules,
+): ViewState {
+  return preRevert(preIgnore(createState(text, ruleSet), kept.ignored), kept.reverted);
 }
 
 /** Footnote numbers in order of span start. They depend only on the analysis. */

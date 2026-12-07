@@ -10,6 +10,10 @@ export const STRINGS = {
   nothingToRewrite: "Nothing left to rewrite",
   nothingToCopy: "Nothing to copy yet",
   nothingToAccept: "No suggestions left to accept",
+  nothingToCheck: "Nothing to check yet",
+  nothingToClear: "The box is already empty",
+  /** Read out after Accept all: "16 accepted". */
+  acceptedAll: (n: number) => `${n} accepted`,
   weak: "weak signal",
   weakNote:
     "weak signal: common in human writing too. It counts for more when other patterns are present.",
