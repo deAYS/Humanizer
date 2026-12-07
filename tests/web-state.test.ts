@@ -6,8 +6,10 @@ import {
   counts,
   createState,
   ignore,
+  ignoreKey,
   numberFindings,
   pendingSuggestions,
+  preIgnore,
   result,
   toggle,
 } from "../src/web/state.ts";
@@ -224,5 +226,30 @@ describe("counts and pendingSuggestions", () => {
     // A fix that was undone is no longer counted as fixed.
     const undone = toggle(s, "fix-a@0");
     expect(counts(undone, result(undone)).fixed).toBe(0);
+  });
+});
+
+describe("ignoreKey and preIgnore", () => {
+  it("keys an ignore by rule and words, not by offset", () => {
+    const s = createState(TEXT, rules);
+    const flag = s.analysis.findings.find((f) => f.id === "flag-d@17");
+    expect(flag && ignoreKey(flag)).toBe("flag-d delta");
+  });
+
+  it("ignores the same words again after the text moved, and drops their choice", () => {
+    const keys = new Set([ignoreKey({ ruleId: "sug-b", excerpt: "beta" })]);
+    // The same rule over the same words, now further along the text.
+    const moved = [
+      fakeRule("sug-b", "suggestion", [{ span: { start: 10, end: 14 }, replacements: ["B"] }]),
+    ];
+    const s = createState("new alpha beta gamma", moved);
+    const again = preIgnore(s, keys);
+    expect([...again.ignored]).toEqual(["sug-b@10"]);
+    expect(again.choices.has("sug-b@10")).toBe(false);
+  });
+
+  it("returns the same state when no key matches", () => {
+    const s = createState(TEXT, rules);
+    expect(preIgnore(s, new Set(["nope x"]))).toBe(s);
   });
 });

@@ -108,6 +108,27 @@ export function acceptRuleSuggestions(state: ViewState, ruleId: string): ViewSta
   return { analysis: state.analysis, choices, ignored: state.ignored };
 }
 
+/**
+ * What an ignore remembers across a re-check of edited text: the rule and the words it matched.
+ * Finding ids hold offsets, which an edit moves.
+ */
+export function ignoreKey(f: Pick<Finding, "ruleId" | "excerpt">): string {
+  return `${f.ruleId}\u0000${f.excerpt}`;
+}
+
+/** Ignores every finding whose rule and words match a key, as if the user had ignored it again. */
+export function preIgnore(state: ViewState, keys: ReadonlySet<string>): ViewState {
+  const hits = state.analysis.findings.filter((f) => keys.has(ignoreKey(f)));
+  if (hits.length === 0) return state;
+  const ignored = new Set(state.ignored);
+  const choices = new Map(state.choices);
+  for (const f of hits) {
+    ignored.add(f.id);
+    choices.delete(f.id);
+  }
+  return { analysis: state.analysis, choices, ignored };
+}
+
 /** Footnote numbers in order of span start. They depend only on the analysis. */
 export function numberFindings(analysis: Analysis): Map<string, number> {
   return new Map(analysis.findings.map((f, i) => [f.id, i + 1]));

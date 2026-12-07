@@ -233,7 +233,7 @@ describe("rule pages", () => {
     const legend = "Struck through: removed. Underlined: added.";
     expect(html.split(legend)).toHaveLength(2);
     expect(html.indexOf(legend)).toBeGreaterThan(html.indexOf("What it looks like"));
-    expect(html.indexOf(legend)).toBeLessThan(html.indexOf('<div class="panel example">'));
+    expect(html.indexOf(legend)).toBeLessThan(html.indexOf('<div class="frame example"'));
     expect(html).not.toContain('<section class="panel');
   });
 
@@ -391,10 +391,9 @@ describe("every generated page", () => {
   });
 
   it("shares the header, footer and no-flash theme script of index.html", () => {
-    const header = squash(block(indexHtml, "header", "site-header")).replace(
-      'href="#cli"',
-      'href="/Humanizer/#cli"',
-    );
+    const header = squash(block(indexHtml, "header", "site-header"))
+      .replace('href="#cli"', 'href="/Humanizer/#cli"')
+      .replace('href="#about"', 'href="/Humanizer/#about"');
     const footer = squash(block(indexHtml, "footer", "site-footer"));
     for (const { path, html } of pages()) {
       expect(squash(block(html, "header", "site-header")), path).toBe(header);

@@ -26,13 +26,6 @@ const esc = escapeHtml;
 
 /* ---- Shared parts ---------------------------------------------------------------------- */
 
-// The last backslash goes in as a substitution: in a raw string it would escape the backtick.
-const WORDMARK = String.raw` _   _ _   _ __  __    _    _   _ ___ __________ ____
-| | | | | | |  \/  |  / \  | \ | |_ _|__  / ____|  _ \
-| |_| | | | | |\/| | / _ \ |  \| || |  / /|  _| | |_) |
-|  _  | |_| | |  | |/ ___ \| |\  || | / /_| |___|  _ <
-|_| |_|\___/|_|  |_/_/   \_\_| \_|___/____|_____|_| \_${"\\"}`;
-
 /** The same inline script as index.html: sets the theme before first paint. */
 const THEME_SNIPPET = `
       // Sets the theme before first paint: the saved choice, else the system setting.
@@ -51,36 +44,31 @@ const THEME_SNIPPET = `
     `;
 
 const HEADER = `<header class="site-header">
-      <div class="wrap header-row">
-        <a class="home" href="${BASE}">
-          <span class="sr-only">Humanizer home</span>
-          <pre class="wordmark" aria-hidden="true">
-${esc(WORDMARK)}</pre>
-          <span class="wordmark-text" aria-hidden="true">HUMANIZER</span>
-        </a>
+      <div class="header-row">
+        <a class="home" href="${BASE}">humanizer<span class="sr-only"> home</span></a>
+        <p class="tagline">finds chatbot habits in your text and fixes the safe ones. Runs in your browser.</p>
         <nav class="site-nav" aria-label="Main">
           <ul>
             <li><a href="${RULES}">Rules</a></li>
-            <li><a href="${BASE}#cli">Command line</a></li>
+            <li><a href="${BASE}#cli">CLI</a></li>
             <li><a href="${REPO}">Source</a></li>
+            <li><a href="${BASE}#about">About</a></li>
           </ul>
         </nav>
-        <button type="button" class="theme-toggle" id="theme-toggle" hidden>
-          <span class="when-light"><span aria-hidden="true">[ dark ]</span><span class="sr-only">Switch to dark theme</span></span>
-          <span class="when-dark"><span aria-hidden="true">[ light ]</span><span class="sr-only">Switch to light theme</span></span>
+        <button type="button" class="theme-toggle br" id="theme-toggle" hidden>
+          <span class="when-light"><span aria-hidden="true">dark</span><span class="sr-only">Switch to dark theme</span></span>
+          <span class="when-dark"><span aria-hidden="true">light</span><span class="sr-only">Switch to light theme</span></span>
         </button>
       </div>
     </header>`;
 
 const FOOTER = `<footer class="site-footer">
-      <div class="wrap">
-        <ul class="footer-row">
-          <li>Humanizer</li>
-          <li><a href="${REPO}">Source on GitHub</a></li>
-          <li>MIT and CC BY-SA 4.0</li>
-          <li><a href="${REPO}/issues/new">Report a problem</a></li>
-        </ul>
-      </div>
+      <ul class="footer-row">
+        <li>Humanizer</li>
+        <li><a href="${REPO}">Source on GitHub</a></li>
+        <li>MIT and CC BY-SA 4.0</li>
+        <li><a href="${REPO}/issues/new">Report a problem</a></li>
+      </ul>
     </footer>`;
 
 /** The two links that close a rule page and the 404 page. */
@@ -234,21 +222,11 @@ function exampleHtml(rule: Rule, ex: Example, n: number): { html: string; how: S
                 <p class="note">Nothing here matches, so Humanizer leaves it as it is.</p>`;
   }
   const id = `example-${n}`;
-  const html = `<div class="panel example">
-              <div class="frame-top">
-                <span class="frame-corner" aria-hidden="true">+--</span>
-                <h3 class="panel-title" id="${id}">Example ${n}</h3>
-                <span class="frame-fill" aria-hidden="true"></span>
-                <span class="frame-end" aria-hidden="true">+</span>
+  const html = `<div class="frame example" role="group" aria-labelledby="${id}">
+              <div class="frame-head">
+                <h3 class="frame-title" id="${id}">Example ${n}</h3>
               </div>
-              <div class="panel-body">
-                <span class="bar" aria-hidden="true"></span>
-                <span class="bar bar-end" aria-hidden="true"></span>
-                <div class="output">${text}</div>${note}
-              </div>
-              <div class="frame-bottom" aria-hidden="true">
-                <span>+</span><span class="frame-fill"></span><span>+</span>
-              </div>
+              <div class="output">${text}</div>${note}
             </div>`;
   return { html, how };
 }
