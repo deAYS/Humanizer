@@ -99,24 +99,51 @@ The remaining prose is split into paragraphs and sentences. The sentence splitte
 
 The page at the root of the site is the tool itself. It runs in the browser and makes no network requests after loading: no analytics, no third-party fonts, no third-party scripts.
 
-- Input on the left, result on the right; stacked on phones.
-- The result shows changes inline with `<del>` and `<ins>` elements, styled with strike-through and underline. A toggle shows the clean text instead. Copy always copies the clean text.
-- Each suggestion and flag gets a footnote marker in the text, `[3]`, that links to its row in the findings list. The marker has an accessible name ("finding 3"). Each row shows the reason, the options, and Accept or Ignore (Revert for fixes).
-- Buttons: copy result, accept all suggestions, copy rewrite prompt.
+The tool is a workspace that fits one screen, modelled on terminal apps such as lazygit and btop. The first version stacked input, result and findings down the page, so working through findings meant scrolling between a marker in the text and its row far below. The workspace removes that.
+
+```
+humanizer  finds chatbot habits in your text...   Rules  CLI  Source  About  [ dark ]
+╭─ text ─ [ edit ] [ review ] ── [ changes ] ─╮ ╭─ findings 2/25 ───────────────────╮
+│ Planning an offsite serves as a testament   │ │ [ all 25 ] [ fixes 1 ]            │
+│ to how much a company values its people.    │ │ [ suggestions 16 ] [ review 8 ]   │
+│ We'll delve into the steps that matter.     │ │   fixed       "Great question!"   │
+│                                             │ │ > suggestion  "serves as a"       │
+│                                             │ │   review      "serves as a test…" │
+│                                             │ ├───────────────────────────────────┤
+│                                             │ │ "Serves as" for "is"              │
+│                                             │ │ "Serves as" is a roundabout way   │
+│                                             │ │ to say "is".                      │
+│                                             │ │ [ 1 is ] [ i ignore ]             │
+╰─────────────────────────────────────────────╯ ╰───────────────────────────────────╯
+ 1 fixed, 16 suggestions, 8 to review    [ c copy result ] [ accept all ] [ ? keys ]
+```
+
+- **One screen.** From 900px wide and 600px tall, the header, the two panes and a status bar fill the window (`100dvh`), and the page does not scroll while you work; each pane scrolls on its own (`overflow: auto`, `overscroll-behavior: contain`). Panes are revealed with `scrollTo` from computed offsets, never `scrollIntoView`, so the page never moves. The explanations (what it does, what it checks, what it does not do, command line, credits) sit below the workspace for people who scroll on purpose; the header's About link goes there.
+- **Header.** One line: the name, a short description ("finds chatbot habits in your text and fixes the safe ones. Runs in your browser."), then Rules, CLI, Source, About and the theme button. When the line runs out of room the description goes first.
+- **Text pane.** Two modes in its title, edit and review. An empty pane opens in edit mode with the example button. Pasting into the empty box, loading the example, the review button, Esc or Ctrl/Cmd+Enter check the text and switch to review.
+- **Review shows the clean text.** Removed words are left out and changed words have a solid underline. The selected finding's removal and addition are shown inline, struck through and underlined; a `[ changes ]` toggle shows every removal and addition. Open findings are marked by underline style, never by colour alone: suggestions dashed in the accent, flags dotted in the secondary colour. The selected finding gets the accent wash. Prose is 16px with a line height of 1.7, at most about 72 characters a line.
+- **Edit mode edits the result, not the original.** Entering edit puts the clean result (what Copy result copies, before quote straightening) in the textarea, so accepted changes stay as text. Nothing is checked while typing; the findings pane dims and says "Checks when you finish editing. Esc returns to review." Leaving edit checks the edited text again. Ignored findings stay ignored across checks (matched by rule and words). Undo for accepted suggestions does not survive an edit, since they are now part of the text; leaving edit without a change brings review back as it was, undo included. Edit opens at the same scroll position as review; a double click in review opens it with the caret at the word clicked.
+- **Findings pane.** A list of one-line rows in text order (tag, matched words, rule name cut short with an ellipsis), so nothing moves under the pointer, and a fixed details area at the bottom for the selected finding: rule name linked to its page, message, the weak-signal note when weak, and its actions (`[ 1 is ]`, `[ u undo ]`, `[ i ignore ]`). The tag says what happened: fixed, undone, suggestion, accepted, conflict, review, ignored. Filter tabs with counts sit on a second line inside the pane: all, fixes, suggestions, review. The title shows the position, `3/25`.
+- **Linked selection.** Clicking a highlight selects its row and scrolls the list to it (a highlight shared by several findings selects the next one on each click); selecting a row centres its highlight in the text pane.
+- **Keyboard.** Shortcuts work only with no Ctrl, Cmd or Alt held, outside IME composition, and when focus is not in a field (input, textarea, select or contenteditable, read-only ones included). Letters are read from `event.key`, with `event.code` as the fallback on layouts without Latin letters; `?` from `event.key` only. `j`/`k` or the arrow keys move between findings, `1`-`3` pick an option, `a` picks the first, `i` ignores, `u` undoes, `e` edits, `c` copies the result, `?` shows the key list, Esc closes what is open or leaves edit. The rows are a `listbox` with a roving tabindex and `aria-selected`; a polite live region reads each move ("3 of 25: suggestion, serves as"). Every shortcut is also a visible button.
+- **Status bar.** Counts on the left; copy result, accept all suggestions, copy rewrite prompt, straighten quotes and the key list on the right.
+- **Phones and short windows** (below 900 by 600). The page flows. The text pane comes first, then the status bar. A bar fixed to the bottom shows the selected finding on one line (tag, matched words, `[ ‹ ]`, `[ 3/25 › ]`, `[ more ]`, `[ list ]`); more opens its message and actions, list opens a full-height sheet with the filters and rows, closed by Esc or its close button, with focus back on list. The bar hides in edit mode, and the page's scroll padding equals its height, so a revealed highlight never sits under it.
 - "Copy rewrite prompt" builds a prompt with the flagged sentences and what is wrong with each, for people who want a chatbot to do the rewrite. It copies to the clipboard and sends nothing.
 - States: empty (what to paste, and a sample to load), checking (shown for long texts), error (the engine threw: the message and a link to open an issue), nothing found.
 - Optional "straighten quotes" setting, off by default, because curly quotes are what word processors produce. It never touches protected spans.
 
 ## Visual direction
 
-The owner set one constraint: the theme is ASCII. Plain ASCII characters, not Unicode box-drawing, so frames look the same in any font and screen readers do not announce box glyphs.
+The owner's constraint is an ASCII theme, and the owner picked the modern terminal look: rounded box frames with the title set into the top line, as in lazygit, btop and the Charm tools. The first version's strict `+-|` frames read as dated and hard to scan.
 
-- Frames, dividers and buttons are drawn with `+`, `-`, `|`, `=` and `[ ]`. Decorative frames are `aria-hidden`; structure comes from HTML landmarks and headings.
-- Type: the system monospace stack (`ui-monospace`, `SFMono-Regular`, `Menlo`, `Consolas`, `monospace`). Monospace is what makes ASCII art line up, and using the system font avoids a font download.
+- Frames are CSS borders with small rounded corners and the title set into the top edge, not box-drawing characters. They look like `╭─ title ─╮` but stay crisp at any width, never misalign, and are not read out by screen readers. Structure comes from HTML landmarks and headings.
+- Buttons and tabs read `[ label ]`; a pressed mode, filter or chosen option and the selected finding row are inverse video, and the row is also marked with `>`. Hover is a light wash of ink.
+- Type: the system monospace stack (`ui-monospace`, `SFMono-Regular`, `Menlo`, `Consolas`, `monospace`), because monospace is the theme and the system font avoids a download. Text in the text pane is 16px with a line height of 1.7 and no extra letter spacing.
+- The header is one line with the name in plain text. The figlet wordmark stays in the README only.
 - Light palette: background `#f6f3ec`, text `#1b1a17`, secondary text `#57534a`, one accent `#a8400c` used only for changes and the focused finding.
 - Dark palette, following the system setting with a manual toggle: background `#15140f`, text `#ece8dd`, secondary text `#a9a396`, accent `#ff9a52`.
 - All text pairs meet WCAG AA, checked with a contrast tool before release.
-- On narrow screens the ASCII frames shrink to a single divider line instead of overflowing.
+- Rule pages, the rules index and the 404 page use the same frames and one-line header.
 - Motion: hover and focus states only.
 
 ## Site
