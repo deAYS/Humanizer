@@ -1,6 +1,6 @@
 /*
- * Humanizer, paper and ink in plain ASCII: boxed panes with the title in the top border,
- * inverse-video highlights, one character grid.
+ * Humanizer, a terminal-style workspace in paper and ink: rounded frames with the title set into
+ * the top line, "[ label ]" buttons, one monospace grid, inverse video for what is selected.
  * Palette and type come from docs/design.md ("Visual direction").
  * Motion: hover and focus states only. Nothing animates.
  */
@@ -25,18 +25,11 @@
   --s7: 3rem;
   --s8: 4.5rem;
 
-  --pad: clamp(1rem, 4vw, 2.5rem);
+  --pad: clamp(0.75rem, 3vw, 2rem);
   --target: 2.25rem;
-
-  /* Frame glyphs, built up from short runs so the strings stay readable. Elements clip them. */
-  --d10: "----------";
-  --d100: var(--d10) var(--d10) var(--d10) var(--d10) var(--d10) var(--d10) var(--d10) var(--d10)
-    var(--d10) var(--d10);
-  --b10: "|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A";
-  --b100: var(--b10) var(--b10) var(--b10) var(--b10) var(--b10) var(--b10) var(--b10) var(--b10)
-    var(--b10) var(--b10);
-  --b1000: var(--b100) var(--b100) var(--b100) var(--b100) var(--b100) var(--b100) var(--b100)
-    var(--b100) var(--b100) var(--b100);
+  --header-h: 3rem;
+  --radius: 6px;
+  --bar-h: 0px;
 }
 
 :root[data-theme="dark"] {
@@ -55,6 +48,21 @@
     --text: #ece8dd;
     --muted: #a9a396;
     --accent: #ff9a52;
+  }
+}
+
+/* Mixed from the palette, never new colours: a light wash of ink for hover, and of the accent
+   for the selected finding's words. Both keep every text colour above 4.5:1. */
+:root,
+:root[data-theme="dark"] {
+  --hover: color-mix(in srgb, var(--text) 9%, var(--bg));
+  --tint: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --hover: color-mix(in srgb, var(--text) 9%, var(--bg));
+    --tint: color-mix(in srgb, var(--accent) 14%, var(--bg));
   }
 }
 
@@ -82,8 +90,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 h1,
@@ -97,11 +105,7 @@ pre {
   margin: 0;
 }
 
-.site-nav ul,
-.footer-row,
-.rows,
-.items,
-.limits {
+ul {
   list-style: none;
   padding: 0;
 }
@@ -130,14 +134,20 @@ textarea {
   color: inherit;
 }
 
-/* Pointer cursor on every enabled control. */
+kbd {
+  font: inherit;
+}
+
+/* Pointer cursor on every enabled control, and on highlights, which select their finding. */
 a[href],
 button,
 summary,
 select,
 label[for],
 label:has(> input[type="checkbox"]),
-input[type="checkbox"] {
+input[type="checkbox"],
+[role="option"],
+.output [data-ids] {
   cursor: pointer;
 }
 
@@ -149,7 +159,7 @@ input[type="checkbox"] {
 /* One focus ring for everything: ink colour, offset so it never sits on the text. */
 :focus-visible {
   outline: 2px solid var(--text);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 .sr-only {
@@ -180,7 +190,7 @@ input[type="checkbox"] {
   position: absolute;
   top: var(--s2);
   left: var(--s2);
-  z-index: 10;
+  z-index: 40;
   padding: var(--s3);
   background: var(--text);
   color: var(--bg);
@@ -196,108 +206,13 @@ input[type="checkbox"] {
   font-weight: 400;
 }
 
-/* ---- Panes ----------------------------------------------------------------------------- */
+/* ---- Buttons --------------------------------------------------------------------------- */
 
 /*
- * A pane is drawn in ASCII:
- *
- *   +-- Title ----------+
- *   |                   |
- *   +-------------------+
- *
- * The dashes and bars come from CSS strings inside aria-hidden elements and are clipped to the
- * pane, so a frame never overflows and screen readers only hear the title. The pane holding
- * focus is the active one, as in a terminal UI: its frame turns ink and bold, its title inverts.
- */
-.panel {
-  --frame: var(--muted);
-}
-
-.panel:focus-within {
-  --frame: var(--text);
-}
-
-.frame-top,
-.frame-bottom {
-  display: flex;
-  align-items: baseline;
-  color: var(--frame);
-  white-space: nowrap;
-}
-
-.frame-fill {
-  flex: 1 1 0;
-  width: 0;
-  min-width: 1ch;
-  overflow: hidden;
-}
-
-.frame-fill::before {
-  content: var(--d100) var(--d100);
-}
-
-.panel-title {
-  padding-inline: 1ch;
-  color: var(--text);
-  font-size: inherit;
-  font-weight: 700;
-  white-space: normal;
-}
-
-.panel-title:focus {
-  outline: none;
-}
-
-.panel-title:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
-}
-
-.panel:focus-within .panel-title {
-  background: var(--text);
-  color: var(--bg);
-}
-
-.panel-body {
-  position: relative;
-  padding: var(--s3) 2ch var(--s4);
-}
-
-.bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 1ch;
-  overflow: hidden;
-  color: var(--frame);
-  line-height: 1.2;
-  white-space: pre;
-  pointer-events: none;
-  user-select: none;
-}
-
-.bar::before {
-  content: var(--b1000) var(--b1000);
-}
-
-.bar-end {
-  left: auto;
-  right: 0;
-}
-
-.panel:focus-within .frame-top,
-.panel:focus-within .frame-bottom,
-.panel:focus-within .bar {
-  font-weight: 700;
-}
-
-/* ---- Controls -------------------------------------------------------------------------- */
-
-/*
- * Buttons are their label in brackets, "[ Copy result ]". Hover selects it the way a terminal
- * menu does (ink block, paper text), pressing drops to the secondary colour, disabled stays
- * plain secondary text and stops reacting.
+ * A button is its label in brackets, "[ copy result ]". The brackets come from CSS and are not
+ * read out. Hover washes it with ink, pressing drops to the secondary colour, a pressed toggle
+ * (the current mode, filter or chosen option) is inverse video, and a disabled one is plain
+ * secondary text that stops reacting.
  */
 button {
   display: inline-flex;
@@ -310,19 +225,42 @@ button {
   white-space: nowrap;
 }
 
-/* Bracket spans are their own flex items; keep the space inside "[ " and " ]". */
-button > [aria-hidden="true"] {
+.br::before {
+  content: "[ " / "";
   white-space: pre;
 }
 
-button:hover {
-  background: var(--text);
-  color: var(--bg);
+.br::after {
+  content: " ]" / "";
+  white-space: pre;
+}
+
+button kbd {
+  margin-right: 1ch;
+  color: var(--muted);
+}
+
+/* Hover shading only where there is a pointer that hovers: on touch it would stick after a tap. */
+@media (hover: hover) {
+  button:hover {
+    background: var(--hover);
+  }
 }
 
 button:active {
   background: var(--muted);
   color: var(--bg);
+}
+
+button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+button[aria-pressed="true"] kbd,
+button:active kbd {
+  color: inherit;
 }
 
 button[aria-disabled="true"],
@@ -331,11 +269,13 @@ button:disabled {
   color: var(--muted);
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s4);
+/* A button inside a sentence, such as the finding in "Conflicts with ...". */
+button.inline {
+  display: inline;
+  min-height: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: normal;
 }
 
 /* Checkboxes drawn as "[x]" and "[ ]". The real input stays on top, transparent, so it keeps
@@ -346,6 +286,7 @@ button:disabled {
   align-items: center;
   gap: 1ch;
   min-height: var(--target);
+  white-space: nowrap;
 }
 
 .check input {
@@ -366,58 +307,136 @@ button:disabled {
   content: "[x]";
 }
 
-.check:hover .tick {
-  background: var(--text);
-  color: var(--bg);
+@media (hover: hover) {
+  .check:hover .tick {
+    background: var(--hover);
+  }
 }
 
 .check input:focus-visible + .tick {
   outline: 2px solid var(--text);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+/* ---- Frames ---------------------------------------------------------------------------- */
+
+/*
+ * A frame is a CSS border with small round corners and its title set into the top line:
+ *
+ *   ╭─ text  [ edit ] [ review ] ───────────╮
+ *
+ * The head sits centred on the border; each item has the page colour behind it, so the line
+ * shows only in the gaps. The frame holding focus is the active one, as in a terminal UI: its
+ * line turns ink and doubles.
+ */
+.frame {
+  --frame: var(--muted);
+  position: relative;
+  border: 1px solid var(--frame);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.frame:focus-within {
+  --frame: var(--text);
+  box-shadow: inset 0 0 0 1px var(--frame);
+}
+
+.frame-head {
+  display: flex;
+  align-items: center;
+  gap: 0 1ch;
+  height: var(--target);
+  margin-top: calc(var(--target) / -2);
+  padding-inline: 1ch;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.frame-head > *,
+.pane-tools {
+  flex: none;
+  padding-inline: 1ch;
+}
+
+/* Items on the frame line hide the line behind them. */
+.frame-head > * {
+  background: var(--bg);
+}
+
+.frame-head > .frame-fill {
+  flex: 1 1 0;
+  padding: 0;
+  background: none;
+}
+
+.frame-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline: 1ch;
+  overflow: hidden;
+  font-size: inherit;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.frame-title:focus {
+  outline: none;
+}
+
+.frame-title:focus-visible {
+  outline: 2px solid var(--text);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group {
+  display: inline-flex;
+  gap: 1ch;
+}
+
+.position {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 /* ---- Header ---------------------------------------------------------------------------- */
 
 .site-header {
-  padding-block: var(--s6) var(--s5);
+  container: header / inline-size;
 }
 
 .header-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s4) var(--s5);
+  align-items: center;
+  gap: 0 2ch;
+  min-height: var(--header-h);
+  padding-inline: var(--pad);
 }
 
 .home {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-inline: -1ch;
+  padding-inline: 1ch;
+  font-weight: 700;
   text-decoration: none;
 }
 
-.home:active {
-  background: transparent;
-  color: inherit;
-}
-
-/* 0.875rem from 560 to 900 px, where 1rem would push the 56-column wordmark past the header;
-   1rem from 900 px (see the layout states). */
-.wordmark {
-  font-family: var(--mono);
-  font-size: 0.875rem;
-  line-height: 1.15;
-}
-
-.wordmark-text {
-  display: none;
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
-.home:hover .wordmark,
-.home:hover .wordmark-text {
+.tagline {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .site-nav {
@@ -427,7 +446,7 @@ button:disabled {
 .site-nav ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--s3);
+  gap: 0 1ch;
 }
 
 .site-nav a {
@@ -435,12 +454,15 @@ button:disabled {
   align-items: center;
   min-height: var(--target);
   padding-inline: 1ch;
+  text-decoration: none;
 }
 
-.site-nav a:hover {
-  background: var(--text);
-  color: var(--bg);
-  text-decoration: none;
+@media (hover: hover) {
+  .home:hover,
+  .site-nav a:hover {
+    background: var(--hover);
+    text-decoration: none;
+  }
 }
 
 .theme-toggle .when-dark,
@@ -452,107 +474,237 @@ button:disabled {
   display: inline;
 }
 
-/* ---- Intro ----------------------------------------------------------------------------- */
-
-.intro {
-  padding-block: var(--s5) var(--s7);
+/* The description goes first when the line runs out of room, before anything wraps. */
+@container header (max-width: 142ch) {
+  .tagline {
+    display: none;
+  }
 }
 
-h1 {
-  max-width: 44ch;
-  font-size: clamp(1.375rem, 1rem + 1.4vw, 1.875rem);
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+/* Narrow: the name and theme button on one line, the links on the next. */
+@container header (max-width: 58ch) {
+  .theme-toggle {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: -1ch;
+  }
 }
 
-.lede {
-  max-width: 64ch;
-  margin-top: var(--s4);
-}
+/* ---- Workspace: shared ----------------------------------------------------------------- */
 
-/* ---- Tool ------------------------------------------------------------------------------ */
-
-/* Grid tracks are minmax(0, 1fr) everywhere: the clipped frame strings are wide, and an auto
-   track would grow to fit them. */
-.tool {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s6);
-}
-
-.tool:focus {
+.workspace:focus {
   outline: none;
 }
 
-.tool:focus-visible {
+.workspace:focus-visible {
   outline: 2px solid var(--text);
-  outline-offset: 8px;
+  outline-offset: -2px;
 }
 
-.results {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s6);
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.hint {
-  color: var(--muted);
+.pane-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1ch;
 }
 
-.panel-input .controls {
-  margin-top: var(--s2);
+/* The text pane. Prose at 16px with room to breathe, at most about 72 characters a line, in the
+   same column in edit and review so switching does not move the words. */
+.text-body {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s3) 2ch var(--s5);
 }
 
-/* The source text sits straight in its pane: the ASCII frame is its border. The pane goes active
-   (ink frame, inverted title) whenever focus is inside it, buttons included, so the textarea also
-   draws its own ring, in the gap between the side bars and the text. */
+.input,
+.output {
+  width: 100%;
+  max-width: 72ch;
+  margin-inline: auto;
+  font-size: 1rem;
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+
 .input {
   display: block;
-  width: 100%;
-  min-height: 14rem;
-  margin-top: var(--s3);
+  flex: 1 1 auto;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
-  line-height: 1.6;
-  resize: vertical;
+  resize: none;
 }
 
+/* The active frame's doubled ink line is the textarea's focus indicator. */
 .input:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 5px;
+  outline: none;
 }
 
-/* Sits at the end of the button row, so "Copied" appears without moving the text below. It
-   stays rendered while empty: a live region that is display: none is not announced. */
-.copy-status {
+.input::placeholder {
   color: var(--muted);
+  opacity: 1;
 }
 
-.copy-fallback {
-  margin-top: var(--s2);
+.output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.fallback-label {
-  display: block;
-  margin-bottom: var(--s1);
-}
-
-.fallback-text {
-  display: block;
-  width: 100%;
-  padding: var(--s2);
-  border: 1px solid var(--muted);
-  border-radius: 0;
+/*
+ * Review marks, by line style first and colour second:
+ *   suggestion  dashed accent underline
+ *   flag        dotted underline, secondary colour
+ *   changed     solid accent underline under the new words
+ * The selected finding's words get the accent wash, and its removed words show struck through.
+ */
+.output mark {
   background: transparent;
-  resize: vertical;
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  text-decoration-skip-ink: none;
+}
+
+.output mark.hit-suggestion {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--accent);
+}
+
+@media (hover: hover) {
+  .output [data-ids]:hover {
+    background: var(--hover);
+  }
+}
+
+.output del {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.output ins {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.output ins.chg {
+  color: inherit;
+  text-decoration-color: var(--accent);
+}
+
+.output .sel,
+.output .sel:hover {
+  background: var(--tint);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.output .anchor {
+  display: inline-block;
+  width: 0;
+  height: 1lh;
+  vertical-align: top;
+}
+
+/* Screen readers do not announce <del> and <ins> everywhere; say it, without showing it. */
+.output del::before,
+.output ins:not(.chg)::before,
+.output del::after,
+.output ins:not(.chg)::after,
+.output mark::before,
+.output mark::after {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.output del::before {
+  content: " [removed: ";
+}
+
+.output ins:not(.chg)::before {
+  content: " [added: ";
+}
+
+.output mark::before {
+  content: " [marked: ";
+}
+
+.output del::after,
+.output ins:not(.chg)::after,
+.output mark::after {
+  content: "] ";
+}
+
+/* The findings pane: filters, then one line per finding, then the selected one in full. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1ch;
+  padding: var(--s1) 1ch 0;
+}
+
+.filters .n {
+  margin-left: 0.5ch;
+}
+
+.pane-state {
+  padding-inline: 2ch;
 }
 
 .state {
-  margin-top: var(--s2);
+  max-width: 60ch;
+  margin-top: var(--s3);
   color: var(--muted);
+}
+
+.state > * + * {
+  margin-top: var(--s3);
+}
+
+/* The legend in the empty state draws each underline the way review does. */
+.key-dashed,
+.key-dotted,
+.key-solid {
+  color: var(--text);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.key-dashed {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--accent);
+}
+
+.key-dotted {
+  text-decoration-style: dotted;
+  text-decoration-color: var(--muted);
+}
+
+.key-solid {
+  text-decoration-color: var(--accent);
 }
 
 .state-error {
@@ -567,187 +719,95 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-#output-host {
-  margin-top: var(--s3);
-}
-
-.output {
-  min-height: 6rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Changes: removed text in the secondary colour, struck through in the accent; added text in
-   the accent, underlined. Shape tells them apart as well as colour. */
-.output del {
-  color: var(--muted);
-  text-decoration: line-through;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-}
-
-.output ins {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
-}
-
-/* Screen readers do not announce <del> and <ins> everywhere; say it, without showing it. */
-.output del::before,
-.output ins::before,
-.output del::after,
-.output ins::after {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.output del::before {
-  content: " [removed: ";
-}
-
-.output ins::before {
-  content: " [added: ";
-}
-
-.output del::after,
-.output ins::after {
-  content: "] ";
-}
-
-.ref {
-  color: var(--muted);
-  font-size: 0.8em;
-  text-decoration: none;
-}
-
-.ref:hover {
-  background: var(--text);
-  color: var(--bg);
-}
-
-.ref.is-current {
-  background: var(--accent);
-  color: var(--bg);
-}
-
-/* Words an open suggestion or flag points at: a dotted underline, solid while its finding is the
-   one jumped to. The line style is the cue, the accent colour only repeats it. */
-.output .hit {
-  text-decoration-line: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.25em;
-  text-decoration-skip-ink: none;
-}
-
-.output .hit.is-current {
-  text-decoration-style: solid;
-}
-
-/* An inline-block stops the underline from running under a marker inside the words. */
-.output .hit .ref {
-  display: inline-block;
-}
-
-/* ---- Findings -------------------------------------------------------------------------- */
-
-.summary {
-  font-weight: 700;
-}
-
-.weak-note {
-  margin-top: var(--s1);
-  color: var(--muted);
-}
-
-.group {
-  margin-top: var(--s5);
-}
-
-.group h3 {
-  font-size: inherit;
+.state-editing {
+  color: var(--text);
 }
 
 .rows {
-  margin-top: var(--s3);
-}
-
-/* One block per rule: its name, message and "Accept all" line up with the item text, and each
-   item hangs off its number, "[12]" right-aligned in a fixed column. */
-.rule-block + .rule-block {
-  margin-top: var(--s5);
-}
-
-.block-head {
-  padding-left: 7ch;
-}
-
-.items {
   margin-top: var(--s2);
+  padding-block: 0 var(--s2);
 }
 
-.finding {
+/* "> fixed       "Great question!"         Chatbot opener": pointer, tag, words, rule. */
+.row {
   display: grid;
-  grid-template-columns: 6ch minmax(0, 1fr);
+  grid-template-columns: 1ch 10ch minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
   column-gap: 1ch;
-  scroll-margin-block: var(--s6);
-}
-
-.finding + .finding {
-  margin-top: var(--s3);
-}
-
-.finding:focus {
-  outline: none;
-}
-
-.finding:focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 4px;
-}
-
-.num {
-  grid-row: 1;
-  grid-column: 1;
-  justify-self: end;
-  align-self: start;
-  color: var(--muted);
-  text-decoration: none;
+  min-height: 1.75rem;
+  padding-inline: 1ch;
   white-space: nowrap;
 }
 
-.num[href]:hover {
+.row > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row .ptr {
+  visibility: hidden;
+  font-weight: 700;
+}
+
+.row .tag,
+.row .rule,
+.bar-info .tag {
+  color: var(--muted);
+}
+
+.row[data-state="ignored"] .words {
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--hover);
+  }
+}
+
+.row[aria-selected="true"] {
   background: var(--text);
   color: var(--bg);
 }
 
-.finding .body {
-  grid-row: 1;
-  grid-column: 2;
+.row[aria-selected="true"] .ptr {
+  visibility: visible;
 }
 
-/* The finding someone just jumped to: a ">" pointer and its number on the accent. */
-.finding.is-current .num {
-  background: var(--accent);
-  color: var(--bg);
+.row[aria-selected="true"] .tag,
+.row[aria-selected="true"] .rule {
+  color: inherit;
 }
 
-.finding.is-current::before {
-  content: ">" / "";
-  grid-row: 1;
-  grid-column: 1;
-  justify-self: start;
-  color: var(--accent);
-  font-weight: 700;
+/* In a narrow pane (the phone sheet) the matched words keep the room and the rule name goes;
+   the details and the bar still name it. */
+.pane-findings {
+  container: findings / inline-size;
 }
 
-.title {
+@container findings (max-width: 52ch) {
+  .row {
+    grid-template-columns: 1ch 10ch minmax(0, 1fr);
+  }
+
+  .row .rule {
+    display: none;
+  }
+}
+
+/* Inside the scrolling list an outside ring would be clipped: draw it inside, in paper. */
+.row:focus-visible {
+  outline: 2px solid var(--bg);
+  outline-offset: -4px;
+}
+
+.details {
+  padding: var(--s2) 2ch var(--s3);
+  border-top: 1px solid var(--frame);
+  overflow-wrap: anywhere;
+}
+
+.detail-rule {
   font-weight: 700;
 }
 
@@ -756,58 +816,332 @@ h1 {
   font-weight: 400;
 }
 
-.message {
+.detail-message,
+.detail-status,
+.detail-note {
   margin-top: var(--s1);
 }
 
-.finding .message {
-  margin-top: 0;
-}
-
-.excerpt {
+.detail-note {
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
 
-.status,
-.conflict {
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1ch;
   margin-top: var(--s2);
 }
 
-.actions {
+/* While the text is being edited the findings describe the old text: dimmed, and inert. */
+.is-stale .filters,
+.is-stale .rows,
+.is-stale .details {
+  opacity: 0.4;
+}
+
+/* The status bar: counts on the left, what to do with the result on the right. */
+.statusbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
+  align-items: center;
+  gap: 0 2ch;
+  padding: var(--s1) 1ch;
 }
 
-.block-head .actions {
-  margin-top: var(--s1);
+.summary {
+  font-weight: 700;
 }
 
-.finding[data-state="ignored"] .message {
+.copy-status {
   color: var(--muted);
 }
 
-/* Links that stand on their own line, not inside a sentence, get a full touch target. */
-@media (pointer: coarse) {
-  .finding .rule,
-  .num[href],
-  .rule-sample a,
-  .all-rules a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--target);
+.status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.5ch;
+  margin-left: auto;
+}
+
+/* The key list and the copy fallback open above the status bar, over the panes. The shadow is
+   there because they overlap the text; nothing else on the page floats. */
+.popover {
+  position: absolute;
+  right: 1ch;
+  bottom: calc(100% + var(--s2));
+  z-index: 15;
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 0 2ch var(--s3);
+  box-shadow: 0 0.5rem 2rem color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.popover-note {
+  margin-top: var(--s1);
+  color: var(--muted);
+}
+
+.key-list {
+  margin-top: var(--s2);
+}
+
+.key-list > div {
+  display: grid;
+  grid-template-columns: 10ch minmax(0, 1fr);
+  column-gap: 1ch;
+}
+
+.key-list dt {
+  font-weight: 700;
+}
+
+.fallback-text {
+  display: block;
+  width: 100%;
+  margin-top: var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--muted);
+  border-radius: 0;
+  background: transparent;
+  resize: vertical;
+}
+
+/* The phone bar (shown only below the one-screen layout): one line, the matched words cut short
+   with an ellipsis before any button moves. */
+.bar-line {
+  display: flex;
+  align-items: center;
+  gap: 0 1ch;
+}
+
+.bar-info {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bar-controls {
+  display: flex;
+  flex: none;
+  gap: 0 0.5ch;
+  margin-left: auto;
+}
+
+.bar-details {
+  max-height: 50svh;
+  overflow: auto;
+  padding: var(--s2) 1ch var(--s3);
+  border-top: 1px dashed var(--muted);
+}
+
+/* ---- Workspace: one screen, from 900 x 500 ---------------------------------------------- */
+
+/*
+ * The header, the two panes and the status bar fill the window; the page does not scroll while
+ * you work, each pane does. Text on the left gets the room; findings take 40%, from 20 to 36rem.
+ */
+@media (min-width: 900px) and (min-height: 500px) {
+  .header-row {
+    height: var(--header-h);
+  }
+
+  .workspace {
+    display: grid;
+    /* A plain minmax() would grow the findings to 36rem before the text got any room. */
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 40%, 36rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: var(--s3);
+    height: calc(100dvh - var(--header-h));
+    padding: calc(var(--target) / 2 + 0.125rem) var(--pad) 0;
+  }
+
+  .pane {
+    min-height: 0;
+  }
+
+  .statusbar {
+    grid-column: 1 / -1;
+  }
+
+  /* The text pane's buttons sit on its top line, on the right, when the line has room for them
+     next to the title and the mode buttons; otherwise they take a line of their own. */
+  .pane-text {
+    container: text-pane / inline-size;
+  }
+
+  @container text-pane (min-width: 64ch) {
+    .pane-tools {
+      position: absolute;
+      top: calc(var(--target) / -2);
+      right: 1ch;
+      height: var(--target);
+      background: var(--bg);
+    }
+  }
+
+  .text-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pane-text[data-mode="edit"] .text-body {
+    overflow: hidden;
+  }
+
+  .input {
+    min-height: 0;
+  }
+
+  .rows {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Fixed height: picking another finding never moves the list. */
+  .details {
+    flex: none;
+    height: 12.5rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .bar {
+    display: none;
   }
 }
 
-/* ---- Below the tool -------------------------------------------------------------------- */
+/* Short windows inside the one-screen range give the list more room; the details scroll. */
+@media (min-width: 900px) and (min-height: 500px) and (max-height: 760px) {
+  .details {
+    height: 10.5rem;
+  }
+}
+
+/* A laptop browser at 1280 x 720 leaves about 590px. */
+@media (min-width: 900px) and (min-height: 500px) and (max-height: 640px) {
+  .details {
+    height: 8rem;
+  }
+}
+
+/* ---- Workspace: flowing, below 900 x 500 ----------------------------------------------- */
+
+@media not ((min-width: 900px) and (min-height: 500px)) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--target) / 2 + var(--s4));
+    padding: calc(var(--target) / 2 + var(--s2)) var(--pad) 0;
+  }
+
+  .pane-tools {
+    padding: var(--s1) 1ch 0;
+  }
+
+  .about {
+    padding-top: var(--s7);
+  }
+
+  .text-body {
+    padding: var(--s2) 1.5ch var(--s4);
+  }
+
+  .input {
+    height: 55svh;
+    min-height: 12rem;
+  }
+
+  /* With findings to show, the list lives in the sheet and the selected one in the bar. */
+  .pane-findings.has-rows:not(.is-sheet),
+  .details {
+    display: none;
+  }
+
+  .pane-findings .pane-state {
+    padding-bottom: var(--s3);
+  }
+
+  .pane-findings.is-sheet {
+    position: fixed;
+    inset: calc(var(--target) / 2 + var(--s2)) var(--s2) var(--s2);
+    z-index: 30;
+    box-shadow: 0 0 0 100vmax var(--bg);
+  }
+
+  .is-sheet .rows {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .is-sheet .row {
+    min-height: var(--target);
+  }
+
+  .sheet-open,
+  .sheet-open body {
+    overflow: hidden;
+  }
+
+  .statusbar {
+    padding-inline: 0;
+  }
+
+  .status-actions {
+    margin-left: 0;
+  }
+
+  .popover {
+    right: 0;
+  }
+
+  /* The bar holds the selected finding at the bottom of the screen. The page keeps its height
+     free, and scrolling to a highlight stops above it. */
+  .bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    padding: var(--s1) var(--pad) env(safe-area-inset-bottom, 0);
+    border-top: 2px solid var(--text);
+    background: var(--bg);
+  }
+
+  .has-bar {
+    scroll-padding-bottom: var(--bar-h);
+  }
+
+  .has-bar body {
+    padding-bottom: var(--bar-h);
+  }
+
+  .bar-controls button {
+    justify-content: center;
+    min-width: var(--target);
+  }
+}
+
+/* ---- Below the workspace ---------------------------------------------------------------- */
 
 .about {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s7);
-  margin-top: var(--s8);
-  padding-bottom: var(--s8);
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: var(--s8) var(--pad);
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
 .doc h2 {
@@ -850,19 +1184,20 @@ h1 {
   margin-top: var(--s3);
 }
 
-.panel-code .panel-body {
-  padding-block: var(--s3);
+.frame.code {
+  padding: var(--s3) 2ch;
 }
 
-.panel-code pre {
+.code pre {
   font-family: var(--mono);
   font-size: 0.875rem;
   line-height: 1.6;
+  overflow-x: auto;
 }
 
 /* The longest command line is 66 characters; below that width it wraps instead of scrolling. */
 @media (max-width: 47.99rem) {
-  .panel-code pre {
+  .code pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -877,69 +1212,97 @@ h1 {
   color: var(--text);
 }
 
+@media (min-width: 960px) {
+  .about {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--s8);
+  }
+
+  .doc-intro,
+  .doc-cli,
+  .doc-credits {
+    grid-column: 1 / -1;
+  }
+
+  .doc-credits {
+    max-width: 66ch;
+  }
+}
+
+@media (max-width: 559.98px) {
+  .about {
+    gap: var(--s6);
+    padding-block: var(--s7);
+  }
+}
+
+/* Links that stand on their own line, not inside a sentence, get a full touch target. */
+@media (pointer: coarse) {
+  .detail-rule a,
+  .rule-sample a,
+  .all-rules a,
+  .rule-list a,
+  .page-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+  }
+}
+
 /* ---- Rule pages, the rules index and 404 --------------------------------------------------- */
 
 /*
- * The generated pages reuse the tool's header, "## " headings, panes and change marks, so a rule
- * page reads as part of the same place. One column at reading width: they are documents.
+ * The generated pages share the tool's header, frames and "## " headings, so a rule page reads
+ * as part of the same place. One column at reading width: they are documents.
  */
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s7);
   max-width: 72ch;
-  padding-bottom: var(--s8);
+  padding-block: var(--s6) var(--s8);
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
-.page .intro {
-  padding-bottom: 0;
+.intro h1 {
+  max-width: 44ch;
+  font-size: clamp(1.375rem, 1rem + 1.4vw, 1.875rem);
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.page .lede + .weak-note {
+.lede {
+  max-width: 64ch;
+  margin-top: var(--s4);
+}
+
+.weak-note {
   margin-top: var(--s3);
+  color: var(--muted);
 }
 
 .doc-examples > .example + .example {
-  margin-top: var(--s5);
+  margin-top: calc(var(--target) / 2 + var(--s4));
+}
+
+.doc-examples > .legend + .example {
+  margin-top: calc(var(--target) / 2 + var(--s3));
 }
 
 .example .output {
-  min-height: 0;
+  max-width: none;
+  padding: var(--s2) 2ch var(--s4);
 }
 
 .example .note {
-  margin-top: var(--s3);
+  padding: 0 2ch var(--s4);
   color: var(--muted);
 }
 
 /* The one legend under "What it looks like", before the examples it explains. */
 .doc .legend {
-  margin-block: 0 var(--s3);
   color: var(--muted);
-}
-
-/* Words a flag points at in an example: the tool's dotted underline, no highlighter fill. */
-.output mark {
-  background: transparent;
-  color: inherit;
-}
-
-.output mark::before,
-.output mark::after {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.output mark::before {
-  content: " [marked: ";
-}
-
-.output mark::after {
-  content: "] ";
 }
 
 .group-note {
@@ -962,30 +1325,19 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2) var(--s5);
-  list-style: none;
-  padding: 0;
-}
-
-@media (pointer: coarse) {
-  .rule-list a,
-  .page-links a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--target);
-  }
 }
 
 @media (max-width: 559.98px) {
   .page {
     gap: var(--s6);
-    padding-bottom: var(--s7);
+    padding-block: var(--s5) var(--s7);
   }
 }
 
 /* ---- Footer: a status line, ink across the full width ------------------------------------ */
 
 .site-footer {
-  padding-block: var(--s1);
+  padding: var(--s1) var(--pad);
   background: var(--text);
   color: var(--bg);
 }
@@ -1020,122 +1372,31 @@ h1 {
   color: var(--bg);
 }
 
-.footer-row [href]:hover {
-  background: var(--bg);
-  color: var(--text);
-  text-decoration: none;
+@media (hover: hover) {
+  .footer-row [href]:hover {
+    background: var(--bg);
+    color: var(--text);
+    text-decoration: none;
+  }
 }
 
 .footer-row [href]:focus-visible {
   outline-color: var(--bg);
 }
 
-/* ---- Layout states --------------------------------------------------------------------- */
-
-/* Phones: the wordmark gives way to plain bold text, and each pane keeps only its top line. */
-@media (max-width: 559.98px) {
-  .wordmark {
-    display: none;
-  }
-
-  .wordmark-text {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--target);
-  }
-
-  .site-header {
-    padding-block: var(--s4) var(--s3);
-  }
-
-  .header-row {
-    align-items: center;
-    row-gap: 0;
-  }
-
-  .theme-toggle {
-    order: 2;
-  }
-
-  .site-nav {
-    order: 3;
-    flex-basis: 100%;
-    margin-left: -1ch;
-  }
-
-  .intro {
-    padding-block: var(--s4) var(--s6);
-  }
-
-  .frame-bottom,
-  .frame-top .frame-end,
-  .bar {
-    display: none;
-  }
-
-  .panel-body {
-    padding-inline: 0;
-  }
-
-  /* Without side bars the textarea needs its own edge, and its own focus ring. */
-  .input {
-    padding: var(--s2);
-    border: 1px solid var(--frame);
-  }
-
-  .input:focus-visible {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
-  }
-
-  .about {
-    gap: var(--s6);
-    margin-top: var(--s7);
-    padding-bottom: var(--s7);
-  }
+/* On the rule pages, the rules index and 404, the header and footer lines share the content's
+   column, so their left edges line up with it. */
+body:has(> main > .wrap) .header-row {
+  max-width: 76rem;
+  margin-inline: auto;
 }
 
-/* From 900 px the wordmark has room for 1rem, which reads better than the smaller size. */
-@media (min-width: 900px) {
-  .wordmark {
-    font-size: 1rem;
-    line-height: 1.1;
-  }
-}
-
-/* Wide screens: source on the left, result and findings on the right. The source stays in
-   view while the findings are reviewed. */
-@media (min-width: 960px) {
-  .tool {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .panel-input {
-    position: sticky;
-    top: var(--s4);
-  }
-
-  .input {
-    height: clamp(14rem, calc(100dvh - 15rem), 38rem);
-  }
-
-  .about {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    column-gap: var(--s8);
-  }
-
-  .doc-cli {
-    grid-column: 1 / -1;
-  }
-
-  .doc-credits {
-    grid-column: 1 / -1;
-    max-width: 66ch;
-  }
+body:has(> main > .wrap) .footer-row {
+  max-width: calc(76rem - 2 * var(--pad));
+  margin-inline: auto;
 }
 
 /*
  * Motion: none. States change instantly on hover and focus, nothing transitions or animates, and
- * footnote jumps scroll without smoothing, so prefers-reduced-motion needs no extra rules.
+ * panes scroll to a finding without smoothing, so prefers-reduced-motion needs no extra rules.
  */

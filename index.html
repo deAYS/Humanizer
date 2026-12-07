@@ -55,228 +55,235 @@
     <a class="skip" href="#tool">Skip to the tool</a>
 
     <header class="site-header">
-      <div class="wrap header-row">
-        <a class="home" href="/Humanizer/">
-          <span class="sr-only">Humanizer home</span>
-          <pre class="wordmark" aria-hidden="true">
- _   _ _   _ __  __    _    _   _ ___ __________ ____
-| | | | | | |  \/  |  / \  | \ | |_ _|__  / ____|  _ \
-| |_| | | | | |\/| | / _ \ |  \| || |  / /|  _| | |_) |
-|  _  | |_| | |  | |/ ___ \| |\  || | / /_| |___|  _ &lt;
-|_| |_|\___/|_|  |_/_/   \_\_| \_|___/____|_____|_| \_\</pre>
-          <span class="wordmark-text" aria-hidden="true">HUMANIZER</span>
-        </a>
+      <div class="header-row">
+        <a class="home" href="/Humanizer/">humanizer<span class="sr-only"> home</span></a>
+        <p class="tagline">finds chatbot habits in your text and fixes the safe ones. Runs in your browser.</p>
         <nav class="site-nav" aria-label="Main">
           <ul>
             <li><a href="/Humanizer/rules/">Rules</a></li>
-            <li><a href="#cli">Command line</a></li>
+            <li><a href="#cli">CLI</a></li>
             <li><a href="https://github.com/deAYS/Humanizer">Source</a></li>
+            <li><a href="#about">About</a></li>
           </ul>
         </nav>
-        <button type="button" class="theme-toggle" id="theme-toggle" hidden>
-          <span class="when-light"><span aria-hidden="true">[ dark ]</span><span class="sr-only">Switch to dark theme</span></span>
-          <span class="when-dark"><span aria-hidden="true">[ light ]</span><span class="sr-only">Switch to light theme</span></span>
+        <button type="button" class="theme-toggle br" id="theme-toggle" hidden>
+          <span class="when-light"><span aria-hidden="true">dark</span><span class="sr-only">Switch to dark theme</span></span>
+          <span class="when-dark"><span aria-hidden="true">light</span><span class="sr-only">Switch to light theme</span></span>
         </button>
       </div>
     </header>
 
     <main id="main">
-      <div class="wrap">
-        <div class="intro">
-          <h1>Strip the chatbot habits out of your text.</h1>
-          <p class="lede">
+      <h1 class="sr-only">Strip the chatbot habits out of your text.</h1>
+
+      <div class="workspace" id="tool" tabindex="-1">
+        <section class="frame pane pane-text" id="text-pane" aria-labelledby="text-title" data-mode="edit">
+          <div class="frame-head">
+            <h2 class="frame-title" id="text-title">text</h2>
+            <fieldset class="group">
+              <legend class="sr-only">Text mode</legend>
+              <button type="button" class="br" id="tab-edit" aria-pressed="true" aria-keyshortcuts="e">edit</button>
+              <button type="button" class="br" id="tab-review" aria-pressed="false">review</button>
+            </fieldset>
+            <span class="frame-fill" aria-hidden="true"></span>
+          </div>
+          <div class="pane-tools">
+            <button type="button" class="br" id="load-example">Load an example</button>
+            <button type="button" class="br" id="clear">clear</button>
+            <button type="button" class="br" id="toggle-changes" aria-pressed="false" hidden>changes</button>
+          </div>
+          <div class="pane-body text-body" id="text-body">
+            <textarea
+              id="input"
+              class="input"
+              aria-labelledby="text-title"
+              aria-describedby="input-hint"
+              placeholder="Paste a draft here: an email, an essay, a post. Markdown is fine."
+              spellcheck="true"
+            ></textarea>
+            <p class="sr-only" id="input-hint">Press Escape or Ctrl+Enter to check the text.</p>
+            <div class="output-host" id="output" hidden></div>
+          </div>
+        </section>
+
+        <section class="frame pane pane-findings" id="findings" aria-labelledby="findings-title">
+          <div class="frame-head">
+            <h2 class="frame-title" id="findings-title">findings <span class="position" id="position"></span></h2>
+            <span class="frame-fill" aria-hidden="true"></span>
+            <button type="button" class="br sheet-close" id="sheet-close" hidden>close</button>
+          </div>
+          <fieldset class="filters" id="filters" hidden>
+            <legend class="sr-only">Show</legend>
+            <button type="button" class="br" data-filter="all" aria-pressed="true">all <span class="n">0</span></button>
+            <button type="button" class="br" data-filter="fix" aria-pressed="false">fixes <span class="n">0</span></button>
+            <button type="button" class="br" data-filter="suggestion" aria-pressed="false">suggestions <span class="n">0</span></button>
+            <button type="button" class="br" data-filter="flag" aria-pressed="false">review <span class="n">0</span></button>
+          </fieldset>
+          <div class="pane-state" aria-live="polite">
+            <div class="state" id="state-empty">
+              <p>
+                Nothing to check yet. Paste some text, or load the example to see what Humanizer
+                catches.
+              </p>
+              <p>
+                In review, a <span class="key-dashed">dashed</span> underline is a suggestion, a
+                <span class="key-dotted">dotted</span> one is worth a second look, and a
+                <span class="key-solid">solid</span> one marks words Humanizer changed.
+              </p>
+            </div>
+            <p class="state" id="state-checking" hidden>Checking...</p>
+            <div class="state state-error" id="state-error" tabindex="-1" hidden>
+              <p>
+                Something went wrong while checking this text:
+                <span id="error-message"></span>
+              </p>
+              <p>
+                <a href="https://github.com/deAYS/Humanizer/issues/new">Open an issue</a>.
+                Include the text if you can.
+              </p>
+            </div>
+            <p class="state" id="state-clean" hidden>
+              No patterns found. That does not prove a person wrote it. It means none of the rules
+              matched.
+            </p>
+            <p class="state state-editing" id="state-editing" hidden>
+              Checks when you finish editing. Esc returns to review. Accepted changes are now part
+              of the text.
+            </p>
+            <p class="state" id="state-filtered" hidden>Nothing of this kind in the text.</p>
+          </div>
+          <noscript>
+            <p class="state">Humanizer checks text with JavaScript in this tab. Turn it on to use the tool.</p>
+          </noscript>
+          <div class="rows" id="rows" role="listbox" aria-labelledby="findings-title" hidden></div>
+          <section class="details" id="details" aria-label="Selected finding" hidden></section>
+        </section>
+
+        <div class="statusbar" id="statusbar">
+          <p class="summary" id="summary"></p>
+          <p class="copy-status" id="copy-status" role="status"></p>
+          <div class="status-actions">
+            <button type="button" class="br" id="copy-result" aria-keyshortcuts="c"><kbd aria-hidden="true">c</kbd>copy result</button>
+            <button type="button" class="br" id="accept-all">accept all suggestions</button>
+            <button type="button" class="br" id="copy-prompt">copy rewrite prompt</button>
+            <label class="check">
+              <input type="checkbox" id="straighten" />
+              <span class="tick" aria-hidden="true"></span>
+              straighten quotes
+            </label>
+            <button type="button" class="br" id="keys-toggle" aria-expanded="false" aria-controls="keys" aria-keyshortcuts="?"><kbd aria-hidden="true">?</kbd>keys</button>
+          </div>
+          <div class="frame popover" id="keys" hidden>
+            <div class="frame-head"><h2 class="frame-title">keys</h2></div>
+            <p class="popover-note">Outside the text box, when no field has focus:</p>
+            <dl class="key-list">
+              <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>next and previous finding (or the arrow keys)</dd></div>
+              <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>pick that option</dd></div>
+              <div><dt><kbd>a</kbd></dt><dd>pick the first option</dd></div>
+              <div><dt><kbd>i</kbd></dt><dd>ignore the finding</dd></div>
+              <div><dt><kbd>u</kbd></dt><dd>undo</dd></div>
+              <div><dt><kbd>e</kbd></dt><dd>edit the text</dd></div>
+              <div><dt><kbd>c</kbd></dt><dd>copy the result</dd></div>
+              <div><dt><kbd>esc</kbd></dt><dd>back to review, or close this list</dd></div>
+              <div><dt><kbd>?</kbd></dt><dd>show or hide this list</dd></div>
+            </dl>
+          </div>
+          <div class="frame popover" id="copy-fallback" hidden>
+            <div class="frame-head">
+              <label class="frame-title" for="copy-fallback-text">Text to copy</label>
+              <span class="frame-fill" aria-hidden="true"></span>
+              <button type="button" class="br" id="copy-fallback-close">close</button>
+            </div>
+            <textarea id="copy-fallback-text" class="fallback-text" rows="6" readonly></textarea>
+          </div>
+        </div>
+      </div>
+
+      <section class="bar" id="bar" aria-label="Selected finding" hidden>
+        <div class="bar-line">
+          <p class="bar-info" id="bar-info"></p>
+          <div class="bar-controls">
+            <button type="button" class="br" id="bar-prev"><span aria-hidden="true">&lsaquo;</span><span class="sr-only">Previous finding</span></button>
+            <button type="button" class="br" id="bar-next"><span aria-hidden="true"><span class="label"></span> &rsaquo;</span><span class="sr-only"></span></button>
+            <button type="button" class="br" id="bar-more" aria-expanded="false" aria-controls="bar-details"><span aria-hidden="true">&ctdot;</span><span class="sr-only">More about this finding</span></button>
+            <button type="button" class="br" id="bar-list" aria-expanded="false" aria-controls="findings"><span aria-hidden="true">&equiv;</span><span class="sr-only">All findings</span></button>
+          </div>
+        </div>
+        <div class="bar-details" id="bar-details" hidden></div>
+      </section>
+
+      <p class="sr-only" id="announce" aria-live="polite"></p>
+
+      <div class="about" id="about">
+        <section class="doc doc-intro" aria-labelledby="intro-title">
+          <h2 id="intro-title"><span class="hash" aria-hidden="true">## </span>What it does</h2>
+          <p>
             Paste a draft. Humanizer removes leftovers that are safe to remove, suggests edits for
             the rest, and marks sentences you should rewrite yourself. It all runs in this tab. Your
             text is not sent anywhere.
           </p>
-        </div>
+        </section>
 
+        <section class="doc doc-checks" aria-labelledby="checks-title">
+          <h2 id="checks-title"><span class="hash" aria-hidden="true">## </span>What it checks</h2>
+          <p>
+            The rules come from patterns editors have documented in chatbot writing, mostly from
+            Wikipedia's guide Signs of AI writing. Some examples:
+          </p>
+          <!--rule-sample-->
+          <p class="all-rules"><a href="/Humanizer/rules/">All <!--rule-count--> rules</a></p>
+        </section>
 
-        <div class="tool" id="tool" tabindex="-1">
-          <div class="panel panel-input">
-            <div class="frame-top">
-              <span class="frame-corner" aria-hidden="true">+--</span>
-              <label class="panel-title" for="input">Your text</label>
-              <span class="frame-fill" aria-hidden="true"></span>
-              <span class="frame-end" aria-hidden="true">+</span>
-            </div>
-            <div class="panel-body">
-              <span class="bar" aria-hidden="true"></span>
-              <span class="bar bar-end" aria-hidden="true"></span>
-              <p class="hint" id="input-hint">An email, an essay, a post. Markdown is fine.</p>
-              <div class="controls">
-                <button type="button" id="load-example"><span aria-hidden="true">[ </span>Load an example<span aria-hidden="true"> ]</span></button>
-                <button type="button" id="clear"><span aria-hidden="true">[ </span>Clear<span aria-hidden="true"> ]</span></button>
-                <label class="check">
-                  <input type="checkbox" id="straighten" />
-                  <span class="tick" aria-hidden="true"></span>
-                  Straighten curly quotes
-                </label>
-              </div>
-              <textarea id="input" class="input" aria-describedby="input-hint" rows="12" spellcheck="true"></textarea>
-            </div>
-            <div class="frame-bottom" aria-hidden="true">
-              <span>+</span><span class="frame-fill"></span><span>+</span>
-            </div>
-          </div>
+        <section class="doc doc-limits" aria-labelledby="limits-title">
+          <h2 id="limits-title"><span class="hash" aria-hidden="true">## </span>What it does not do</h2>
+          <ul class="limits">
+            <li>It does not judge who wrote a text. It looks for habits, and people have them too.</li>
+            <li>
+              It will not get text past AI detectors, and it is not built to. Detectors look at
+              statistical features that these rules are not designed to change.
+            </li>
+            <li>
+              It does not rewrite your text with a language model. Every change comes from a rule
+              you can read.
+            </li>
+            <li>
+              It does not send your text anywhere. There is no server, no account and no tracking.
+            </li>
+          </ul>
+        </section>
 
-          <div class="results">
-            <section class="panel panel-result" aria-labelledby="result-title">
-              <div class="frame-top">
-                <span class="frame-corner" aria-hidden="true">+--</span>
-                <h2 class="panel-title" id="result-title">Result</h2>
-                <span class="frame-fill" aria-hidden="true"></span>
-                <span class="frame-end" aria-hidden="true">+</span>
-              </div>
-              <div class="panel-body">
-                <span class="bar" aria-hidden="true"></span>
-                <span class="bar bar-end" aria-hidden="true"></span>
-                <div class="controls">
-                  <label class="check">
-                    <input type="checkbox" id="show-changes" checked />
-                    <span class="tick" aria-hidden="true"></span>
-                    Show changes
-                  </label>
-                  <button type="button" id="copy-result"><span aria-hidden="true">[ </span>Copy result<span aria-hidden="true"> ]</span></button>
-                  <button type="button" id="accept-all"><span aria-hidden="true">[ </span>Accept all suggestions<span aria-hidden="true"> ]</span></button>
-                  <button type="button" id="copy-prompt"><span aria-hidden="true">[ </span>Copy rewrite prompt<span aria-hidden="true"> ]</span></button>
-                  <p class="copy-status" id="copy-status" role="status"></p>
-                </div>
-                <div class="copy-fallback" id="copy-fallback" hidden>
-                  <label class="fallback-label" for="copy-fallback-text">Text to copy</label>
-                  <textarea id="copy-fallback-text" class="fallback-text" rows="6" readonly></textarea>
-                </div>
-                <div class="result-state" aria-live="polite">
-                  <p class="state" id="state-empty">
-                    Nothing to check yet. Paste some text, or load the example to see what Humanizer
-                    catches.
-                  </p>
-                  <p class="state" id="state-checking" hidden>Checking...</p>
-                  <div class="state state-error" id="state-error" tabindex="-1" hidden>
-                    <p>
-                      Something went wrong while checking this text:
-                      <span id="error-message"></span>
-                    </p>
-                    <p>
-                      <a href="https://github.com/deAYS/Humanizer/issues/new">Open an issue</a>.
-                      Include the text if you can.
-                    </p>
-                  </div>
-                </div>
-                <noscript>
-                  <p class="state">
-                    Humanizer checks text with JavaScript in this tab. Turn it on to use the tool.
-                  </p>
-                </noscript>
-                <div id="output-host" hidden></div>
-              </div>
-              <div class="frame-bottom" aria-hidden="true">
-                <span>+</span><span class="frame-fill"></span><span>+</span>
-              </div>
-            </section>
-
-            <section class="panel panel-findings" id="findings" aria-labelledby="findings-title" hidden>
-              <div class="frame-top">
-                <span class="frame-corner" aria-hidden="true">+--</span>
-                <h2 class="panel-title" id="findings-title" tabindex="-1">What it found</h2>
-                <span class="frame-fill" aria-hidden="true"></span>
-                <span class="frame-end" aria-hidden="true">+</span>
-              </div>
-              <div class="panel-body">
-                <span class="bar" aria-hidden="true"></span>
-                <span class="bar bar-end" aria-hidden="true"></span>
-                <p class="summary" id="summary" role="status"></p>
-                <p class="weak-note" id="weak-note" hidden>
-                  weak signal: common in human writing too. It counts for more when other patterns
-                  are present.
-                </p>
-                <p class="state" id="state-clean" hidden>
-                  No patterns found. That does not prove a person wrote it. It means none of the
-                  rules matched.
-                </p>
-                <div id="groups-host"></div>
-              </div>
-              <div class="frame-bottom" aria-hidden="true">
-                <span>+</span><span class="frame-fill"></span><span>+</span>
-              </div>
-            </section>
-          </div>
-        </div>
-
-        <div class="about">
-          <section class="doc doc-checks" aria-labelledby="checks-title">
-            <h2 id="checks-title"><span class="hash" aria-hidden="true">## </span>What it checks</h2>
-            <p>
-              The rules come from patterns editors have documented in chatbot writing, mostly from
-              Wikipedia's guide Signs of AI writing. Some examples:
-            </p>
-            <!--rule-sample-->
-            <p class="all-rules"><a href="/Humanizer/rules/">All <!--rule-count--> rules</a></p>
-          </section>
-
-          <section class="doc doc-limits" aria-labelledby="limits-title">
-            <h2 id="limits-title"><span class="hash" aria-hidden="true">## </span>What it does not do</h2>
-            <ul class="limits">
-              <li>It does not judge who wrote a text. It looks for habits, and people have them too.</li>
-              <li>
-                It will not get text past AI detectors, and it is not built to. Detectors look at
-                statistical features that these rules are not designed to change.
-              </li>
-              <li>
-                It does not rewrite your text with a language model. Every change comes from a rule
-                you can read.
-              </li>
-              <li>
-                It does not send your text anywhere. There is no server, no account and no tracking.
-              </li>
-            </ul>
-          </section>
-
-          <section class="doc doc-cli" id="cli" aria-labelledby="cli-title">
-            <h2 id="cli-title"><span class="hash" aria-hidden="true">## </span>Command line</h2>
-            <p>The same rules work in a terminal. Node 22.18 or newer.</p>
-            <div class="panel panel-code">
-              <div class="frame-top frame-plain" aria-hidden="true">
-                <span>+</span><span class="frame-fill"></span><span>+</span>
-              </div>
-              <div class="panel-body">
-                <span class="bar" aria-hidden="true"></span>
-                <span class="bar bar-end" aria-hidden="true"></span>
-                <pre><code>npm install -g https://github.com/deAYS/Humanizer/releases/latest/download/humanizer.tgz
+        <section class="doc doc-cli" id="cli" aria-labelledby="cli-title">
+          <h2 id="cli-title"><span class="hash" aria-hidden="true">## </span>Command line</h2>
+          <p>The same rules work in a terminal. Node 22.18 or newer.</p>
+          <div class="frame code">
+            <pre><code>npm install -g https://github.com/deAYS/Humanizer/releases/latest/download/humanizer.tgz
 
 humanizer draft.md            # list what it found
 humanizer --fix draft.md      # print the text with fixes applied
 humanizer --check draft.md    # exit 1 if a strong pattern is left</code></pre>
-              </div>
-              <div class="frame-bottom" aria-hidden="true">
-                <span>+</span><span class="frame-fill"></span><span>+</span>
-              </div>
-            </div>
-          </section>
+          </div>
+        </section>
 
-          <section class="doc doc-credits" aria-labelledby="credits-title">
-            <h2 id="credits-title"><span class="hash" aria-hidden="true">## </span>Sources and credits</h2>
-            <p>
-              The rules adapt material from
-              <a href="https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing">Signs of AI writing</a>
-              by Wikipedia editors, licensed
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The rule data
-              in this project carries the same licence. The code is MIT.
-            </p>
-          </section>
-        </div>
+        <section class="doc doc-credits" aria-labelledby="credits-title">
+          <h2 id="credits-title"><span class="hash" aria-hidden="true">## </span>Sources and credits</h2>
+          <p>
+            The rules adapt material from
+            <a href="https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing">Signs of AI writing</a>
+            by Wikipedia editors, licensed
+            <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The rule data
+            in this project carries the same licence. The code is MIT.
+          </p>
+        </section>
       </div>
     </main>
 
     <footer class="site-footer">
-      <div class="wrap">
-        <ul class="footer-row">
-          <li>Humanizer</li>
-          <li><a href="https://github.com/deAYS/Humanizer">Source on GitHub</a></li>
-          <li>MIT and CC BY-SA 4.0</li>
-          <li><a href="https://github.com/deAYS/Humanizer/issues/new">Report a problem</a></li>
-        </ul>
-      </div>
+      <ul class="footer-row">
+        <li>Humanizer</li>
+        <li><a href="https://github.com/deAYS/Humanizer">Source on GitHub</a></li>
+        <li>MIT and CC BY-SA 4.0</li>
+        <li><a href="https://github.com/deAYS/Humanizer/issues/new">Report a problem</a></li>
+      </ul>
     </footer>
   </body>
 </html>

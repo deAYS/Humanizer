@@ -58,14 +58,18 @@ function cssText(): string[] {
 /** Strings the script joins into one sentence, checked as the reader gets them. */
 function joinedText(): string[] {
   return [
-    `${STRINGS.conflictBefore}[4]${STRINGS.conflictAfter}`,
+    `${STRINGS.conflictBefore}"the steps"${STRINGS.conflictAfter}`,
     `${STRINGS.acceptedPrefix}remove`,
+    `${STRINGS.acceptPrefix}is`,
     STRINGS.summary(1, 1, 1),
     STRINGS.summary(0, 0, 0),
     STRINGS.summary(2, 1, 0, 1),
     STRINGS.summary(3, 4, 2, 2),
-    `${STRINGS.acceptRule(3)}${STRINGS.acceptRuleName("Emoji marker")}`,
-    `${STRINGS.acceptPrefix}is${STRINGS.forFinding(3)}`,
+    STRINGS.announce(3, 25, STRINGS.flagTag, "the steps"),
+    STRINGS.announce(1, 25, STRINGS.tags.applied, "the opener"),
+    STRINGS.filterName(STRINGS.filters.suggestion, 16),
+    STRINGS.next(3, 25),
+    STRINGS.conflictLink("the steps"),
   ];
 }
 
@@ -91,6 +95,11 @@ describe("the page's own copy", () => {
   it("has the visible strings of index.html", () => {
     const text = visibleText(html);
     expect(text).toContain("Strip the chatbot habits out of your text.");
+    expect(text).toContain(
+      "finds chatbot habits in your text and fixes the safe ones. Runs in your browser.",
+    );
+    expect(text).toContain("Checks when you finish editing. Esc returns to review.");
+    expect(text).toContain("pick the first option");
     expect(text).toContain("What it does not do");
     expect(text).toContain(
       "Detectors look at statistical features that these rules are not designed to change.",
@@ -115,13 +124,16 @@ describe("the page's own copy", () => {
   it("covers the spoken CSS labels and the sentences the script joins", () => {
     expect(cssText()).toEqual(expect.arrayContaining(["[removed:", "[added:"]));
     const text = scriptText();
-    expect(text).toContain("Conflicts with [4]. Undo that one to apply this.");
+    expect(text).toContain('Conflicts with "the steps". Undo that one to apply this.');
     expect(text).toContain("Accepted: remove");
     expect(text).toContain("1 fixed, 1 suggestion, 1 to review");
     expect(text).toContain("2 fixed, 1 suggestion (1 accepted), 0 to review");
     expect(text).toContain("3 fixed, 4 suggestions (2 accepted), 2 to review");
     expect(text).not.toContain("(0 accepted)");
-    expect(text).toContain("Accept all 3 Emoji marker suggestions");
+    expect(text).toContain("3 of 25: review, the steps");
+    expect(text).toContain("Show suggestions, 16");
+    expect(text).toContain("Next finding (now 3 of 25)");
+    expect(text).toContain("Nothing of this kind in the text.");
   });
 
   it("has no em dash character in the page or its strings", () => {
